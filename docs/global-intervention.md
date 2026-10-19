@@ -23,6 +23,15 @@ supervisor在worker进程组退出且对应GPU无计算进程时恢复本机burn
 
 用户已取消事件驱动要求，仅使用当前聊天的heartbeat `edival` 每5分钟检查一次。正常推进静默，完成、新错误或明确停滞时处理并汇报。事件watcher及其连接已停，不自动恢复。桌面需要在线，服务器推理与本机supervisor独立运行。
 
-当前运行源码为两机 `runtime/edival_global_t3_a2_v1_r2`，原r1保留，plan不改，源码修订绑定 `runtime_revisions/edival_global_t3_a2_v1_r2.json`。r1首批四项因活元数据tuple/list比较误拦截，首次图像未落盘；失败记录和请求在各机 `hosts/<host>/attempts/initial`，r2以相同配置seed技术重试，并在回执绑定 `scheduler/recovery_20261019_r2.json`。r2先保存图像与回执再验收，6项调度/活元数据回归双机通过，干预数值核心不改。当前日志为 `hosts/<host>/attempts/r2/logs/gpu{0,1}.log`，进度仍为 `hosts/<host>/progress/`。
+当前运行源码为两机 `runtime/edival_global_t3_a2_v1_r3`，每卡1个独立worker，四卡并行；日志为`hosts/<host>/attempts/r3c1/logs/gpu{0,1}_slot0.log`，进度为`hosts/<host>/progress/gpu{0,1}_slot0.json`。协调器为0号`global-t3-coordinator-r3`。r3修订绑定`runtime_revisions/edival_global_t3_a2_v1_r3.json`，两机SHA一致；原r2也保留。历史r2，原r1保留，plan不改，源码修订绑定 `runtime_revisions/edival_global_t3_a2_v1_r2.json`。r1首批四项因活元数据tuple/list比较误拦截，首次图像未落盘；失败记录和请求在各机 `hosts/<host>/attempts/initial`，r2以相同配置seed技术重试，并在回执绑定 `scheduler/recovery_20261019_r2.json`。r2先保存图像与回执再验收，6项调度/活元数据回归双机通过，干预数值核心不改。当前日志为 `hosts/<host>/attempts/r2/logs/gpu{0,1}.log`，进度仍为 `hosts/<host>/progress/`。
 
 详细回执和原始文件只留服务器；本地报告仅记录版本、覆盖、吞吐、验收与证据位置。完成后暂停heartbeat，停止本批传输/协调服务，清理临时凭据，保留正式源码及研究证据。
+
+
+## 并发基准与配置选择
+
+2026-10-19用户要求实测单卡4路。通过`scheduler/paused.json`停止领取，当前任务提交后安全退出；暂停时114项done、3890项pending、无running。基准`scripts/benchmark_intervention_concurrency.py`在0号GPU0对同样4个pilot样本测串行与4个隔离模型worker，模型加载后屏障计时，工程结果不入正式队列。
+
+单路137.68秒、104.59张/小时、17114MiB峰值；四路149.99秒、96.01张/小时、67972MiB峰值。8份工程输出均逐像素复现并通过全位置/身份/数值检查，四路无OOM；四路吞吐降低8.21%，因此生产继续`--workers-per-gpu 1`。证据在0号`benchmarks/single_gpu_4way_20261019/validation.json`及`acceptance.json`，恢复决策在`scheduler/resume_r3c1.json`，原暂停记录移至`scheduler/control_history/`。
+
+r3支持每GPU最多4个`slot`所有者，16个owner并发唯一领取及其余6项回归双机通过。即使采用单路也以`/slot0`标识。supervisor仅该物理GPU所有slot都退出并确认空闲后恢复burn，不能单个slot退出就恢复整卡burn。当前只启用slot0。原数值核心未改，原清单和全部已提交结果不改。
