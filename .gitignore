@@ -35,3 +35,25 @@ runtime/
 *.sqlite
 *.sqlite3
 *.db
+
+# Server-only experiment assets and generated evidence in any directory.
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.mov
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.csv
+*.csv.gz
+*.jsonl
+*.jsonl.gz
+*.log
+*.bin
+*.pkl
+*.pickle
+*.onnx

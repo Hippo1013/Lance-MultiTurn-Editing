@@ -2,13 +2,13 @@
 
 ## 格式边界
 
-`target-token-region-stats-v1`存在已复现的VAE缓存标签错位：缓存中的结束标记进入空间格，最后一个空间token进入其他上下文。其概率守恒和区域求和仍可能通过，不能作为正确空间语义的证据。六组实验共用此实现，因此各组v1 VAE空间数据都须遵守这一限制；本次只补采EdiVal，没有扩展其他组统计。
+`target-token-region-stats-v1`存在已复现的VAE缓存标签错位：缓存中的结束标记进入空间格，最后一个空间token进入其他上下文。其概率守恒和区域求和仍可能通过，不能作为正确空间语义的证据。六组实验共用此实现，因此各组v1 VAE空间数据都须遵守这一限制；EdiVal与ImgEdit随后完成v2补采；其余未补采组仍受限制。
 
 `target-group-mass-v1`整块图像分组本来包括起止标记，块内重排不改变整块求和，不能将它与空间token分组直接混用。旧文件与冻结runtime不改写。开发版本的v1区域观测器拒绝生成新观测，以防重复引入已知错误；历史读取与诊断保留。
 
 `target-token-region-stats-v2`以真实缓存身份验证为前提：ViT的空间范围为`[start+1,end-1)`，标记为`start,end-1`；VAE的空间范围为`[start+2,end)`，标记为`start,start+1`。空间token不重不漏；标记作为独立观测保存到`image_marker_mean`，整体分配仍归入`context_other`。文本区域通道与新增标记分别计算，保持原文本均值的浮点求和布局。
 
-目前v2的真实模型验收范围为EdiVal既定完整历史、512×512输出与单GPU模型。`SemanticLancePipeline`遇到不同目标查询布局会拒绝运行。不能未经验证就将它外推至新的分辨率、CFG并行、TP或SP。
+v2真实模型验收覆盖EdiVal完整历史512×512；ImgEdit另以独立runtime验证768×768、2304个目标Query，见[全量分析](../analysis/imgedit_attention_full/README.md)。`SemanticLancePipeline`遇到不同目标查询布局会拒绝运行。不能未经验证就将它外推至新的分辨率、CFG并行、TP或SP。
 
 ## 身份验证
 
@@ -39,4 +39,4 @@
 
 独立保存图像／runtime核对为`scripts/validate_edival_recollection_completion.py`，各生产机证据在观测根`validation/recollection_independent_completion.json`；科学与成图核对为`scripts/validate_edival_analysis_publication.py`。0号机统计根`local_acceptance.json`绑定最终科学产物、双机身份核对、本地图文审阅和资源关闭。图11曾出现角落数字裁切，失败图与绘图版本保留在报告根`validation/visual_issue_r1`，修正后的12组图通过视觉验收。
 
-防复发检查不能仅以“概率和为1”或“区域相加等于整组”替代身份验证。新观测格式、上游实现、查询布局或并行方式变化时，必须重新验证原生缓存身份和输出一致性；本次验收不能外推到其他bench或新的模型配置。
+防复发检查不能仅以“概率和为1”或“区域相加等于整组”替代身份验证。新观测格式、上游实现、查询布局或并行方式变化时，必须重新验证原生缓存身份和输出一致性；各自验收不能外推至未验证bench、布局或模型配置。

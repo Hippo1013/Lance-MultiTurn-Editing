@@ -6,31 +6,9 @@
 
 2026-10-06 CPU证据调查产生的候选稿，未调用GPU、未验证模型改进效果、未部署。用于用户审阅及未来独立实验，不用于重生成或替换full_qwen_once_pending_v3的已有票。原始标准与原始正文见scoring-prompts.md；原因分析见scoring-prompt-failure-analysis.md。
 
-## GA输出约束候选
+## 已采用的最小约束
 
-第一组实验仅在当前CM/CU完整提示词末尾追加以下内容，保留图像、完整当前前缀、评分标准、采样设置和解析器。这里的长度要求是提示词软约束，不是减少max_tokens；enable_thinking仍为False。
-
-```text
-输出前请完成当前轮的检查，再写该轮唯一的最终判定。不要先写暂定yes，再在解释中改判。
-
-输出契约：
-1. 每个被评估轮次恰好输出一次answer_turn_i和一次reason_turn_i，编号从1连续递增，不允许重复编号或补写修正标签。
-2. 每轮reason只用一句简短说明，说明最终判定的依据；不要输出猜测分支、反复重读、推演草稿或“等等／修正／重新评估”。
-3. 只要本轮有任一必需条件不满足，该轮的answer必须为no。不要因其他条件满足而输出yes。
-4. 在首个no轮次停止；不得评估或输出后续轮次。answer_final必须为no。
-5. 只有已提供的全部轮次都为yes，answer_final才能为yes。
-6. 每个标签的结束标签必须与开始标签完全一致；特别是answer_turn_i不能用reason_turn_i结束。
-7. 输出前检查轮次标签、理由与answer_final是否一致；仅输出检查后的一个版本，不要输出检查过程。
-
-失败格式示例（仅示范格式，不代表任何样本的答案）：
-<answer_turn_1>yes</answer_turn_1>
-<reason_turn_1>该轮所有必需条件均满足。</reason_turn_1>
-<answer_turn_2>no</answer_turn_2>
-<reason_turn_2>所要求的数量未达到。</reason_turn_2>
-<answer_final>no</answer_final>
-```
-
-格式示例有答案锚定风险；正式对照须另有“无示例、仅契约”的候选组，不凭当前31项通过率择优。对于只有1轮的输入，不追加2轮格式示例，改为按该请求轮数生成适用示例，或者统一不使用示例。
+实际GA／IF／OCR约束只在[裁判提示词](scoring-prompts.md#六组实验采用的输出约束)维护，不复制候选正文。正式GA没有答案示例，以避免格式示例锚定；没有减少max_tokens或改变采样设置。格式成功不等于视觉／语义准确，下列未采用方案须另建实验身份。
 
 ## CM全局约束澄清候选
 
@@ -48,25 +26,9 @@ B. 不得把该约束扩散到未参与编辑的其他对象、背景或区域�
 
 真实的属性冲突、空目标文字、对象描述和编辑目标的冲突不通过增加此段自动消解。需要先明确研究协议的优先级与标注政策；未经确认，不新增“局部指令优先”或“全局约束优先”的通用规则。
 
-## IF二值输出候选
+## OCR空文字接口
 
-对象添加/替换的末句目前包含未闭合的引号。保留原问题与formatted_instruction，仅将输出要求改为：
-
-```text
-Return exactly one lowercase word: yes or no. Do not output explanations, punctuation, Markdown, or any other text.
-```
-
-该候选不把IF改为GA，也不把单个VLM回答当作完整IF最终分数；原检测／位置等后处理仍须保留。
-
-## OCR输出候选
-
-仍然识别当前图中的可读文字，再走原有文字比对分支；不向裁判泄漏目标答案，不改为“是否包含目标词”的二值问题。
-
-```text
-What readable text do you see in this image? Transcribe only the visible text content, nothing else. Visit each visible text region once in top-to-bottom, left-to-right order, then stop. Do not repeatedly transcribe the same region. If identical text appears in distinct visible regions, retain those actual occurrences. Do not invent unreadable text or continue after all visible regions have been transcribed. If there is no readable text, return an empty string.
-```
-
-最后一句“空字符串”与当前适配器把空响应作为response_incomplete的契约冲突。因此本稿不可直接部署：实验版须增加显式无文字状态并与“模型未回答”区分，或先删去最后一句，单独验证非空文字样本的重复退化。不能把空输出自动计0，也不能通过简单字符串去重丢掉真实重复文字。
+原候选末句要求无可读文字时返回空字符串，与当前适配器将空响应记为`response_incomplete`冲突，正式最小修改没有采用该句。未来若使用，必须显式区分无文字状态与模型未回答；不向裁判泄漏目标文字，不把空输出自动计0，也不简单去重真实重复文字。正式IF与OCR正文见裁判提示词。
 
 ## 输出协议替代方案
 

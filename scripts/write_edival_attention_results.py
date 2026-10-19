@@ -3,7 +3,7 @@
 import argparse,csv,gzip,json
 from pathlib import Path
 import numpy as np
-LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0_attention')
+LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/分析/EdiVal')
 LABELS=['当前指令','历史指令合计','原图','历史生成图合计','正在生成的图','其他上下文','生成标记']
 CATS=['current_instruction','history_instructions','original_image','history_images','target_image','context_other','generation_markers']
 ROLES=[('current_instruction','text','当前指令'),('history_instruction','text','历史指令'),('original_image','vit','原图，ViT区域'),('original_image','vae','原图，VAE区域'),('history_image','vit','历史生成图，ViT区域'),('history_image','vae','历史生成图，VAE区域')]
@@ -26,7 +26,7 @@ def main():
     def pc(x,d=2):return f'{x*100:.{d}f}%'
     lines=[]
     def add(x=''):lines.append(x)
-    def fig(n,name,caption):add(f'![图{n}：{caption}]({LOCAL}/attention分析图表/前三步/{name}.png)\n\n**图{n}｜{caption}。**\n')
+    def fig(n,name,caption):add(f'![图{n}：{caption}]({LOCAL}/图表/基础分配/{name}.png)\n\n**图{n}｜{caption}。**\n')
     add('# EdiVal Attention 分析结果\n')
     add('本报告记录EdiVal全部572个会话、1716轮推理过程中的前三项描述统计：注意力总体分配、历史对象跨轮变化、指令和图片内部的集中程度。所有样本均参与分析，不按编辑成功或失败筛选。后续分析继续在本文中补充。\n')
     add('## 主要发现\n')
@@ -146,7 +146,7 @@ def main():
     add('统计验证包含全部原始数组哈希、概率与区域／文本守恒、表格键和行数、零值与缺失值、同一对象身份、非线性计算顺序、会话权重，以及独立公式重算和聚类重采样抽查。观测使用模型Q/K的只读FP16副本，统计以FP32保存，离线计算使用FP64；不能将保存精度下的零值视为精确零。\n')
     add('### 服务器产物与本地文件\n')
     add('| 内容 | 位置 |\n| --- | --- |\n| 观测原件，两生产机 | `/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/attention_recollection/edival_semantic_20261009_v2` |\n| 统计表、派生数组和验证，0号机 | `/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/attention_analysis/edival_semantic_20261009_v2` |\n| 图表及绘图数值，0号机 | `/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/attention_reports/edival_semantic_20261009_v2` |\n| 冻结观测源码，两生产机 | `/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/edival_semantic_20261009_v2_r2` |\n')
-    add(f'本地成图位于[attention分析图表/前三步]({LOCAL}/attention分析图表/前三步)。绘图入口为项目`scripts/plot_edival_attention_semantic.py`和`scripts/plot_edival_semantic_checks.py`，环境为服务器`edival-attention-figures`，字体为Noto Sans CJK。全部绘图在CPU进行。原始图片、attention、数值表、日志和哈希清单留服务器；本地保留报告、源码与PNG／SVG成图。\n')
+    add(f'本地成图位于[图表/基础分配]({LOCAL}/图表/基础分配)。绘图入口为项目`scripts/plot_edival_attention_semantic.py`和`scripts/plot_edival_semantic_checks.py`，环境为服务器`edival-attention-figures`，字体为Noto Sans CJK。全部绘图在CPU进行。原始图片、attention、数值表、日志和哈希清单留服务器；本地保留报告、源码与PNG／SVG成图。\n')
     add('图表采用白底、类型配色与分面布局，参考本地UniCache论文的组织风格。各图都注明单位、分母与平均口径。\n')
     a.output.write_text('\n'.join(lines),encoding='utf-8');print(json.dumps({'report':str(a.output),'figures':12,'source_task':done['task_id']},ensure_ascii=False))
 if __name__=='__main__':main()

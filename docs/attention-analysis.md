@@ -1,8 +1,8 @@
 # EdiVal注意力分析实现
 
-截至2026-10-10，EdiVal七项描述分析已完成：前三项为总体分配、同一对象跨编辑轮次变化和内部集中度；后四项为步骤／层变化、头差异与查询参与程度、图片空间变化、会话覆盖与候选复核。全部使用同一572会话1716轮，不按编辑成败筛选。当前没有评分关联、因果干预或训练结果。
+截至2026-10-10，EdiVal七项描述分析已完成：前三项为总体分配、同一对象跨编辑轮次变化和内部集中度；后四项为步骤／层变化、头差异与查询参与程度、图片空间变化、会话覆盖与候选复核。全部使用同一572会话1716轮，不按编辑成败筛选。当轮IF关联与固定head补充、ImgEdit同口径分析随后完成，入口见下表；描述分析不建立因果结论。干预生成状态另见[整体干预](global-intervention.md)。
 
-本页提供公开仓库的源码与复现入口。完整中文研究方案、26张图的结果报告及最终PNG／SVG由本地UMM研究目录维护，不属于本仓库；原始观测、数值、图像、清单和验收日志留服务器。读取条件与解释限制见[观测说明](attention-observation.md)和[语义验收](attention-semantic-validation.md)。
+本页提供公开仓库的源码与复现入口。完整中文研究方案、结果报告及最终PNG／SVG由本地UMM研究目录维护，不属于本仓库；原始观测、数值、图像、清单和验收日志留服务器。读取条件与解释限制见[观测说明](attention-observation.md)和[语义验收](attention-semantic-validation.md)。
 
 ## 数据身份与阶段产物
 
@@ -13,6 +13,10 @@
 | v2观测修复与补采 | `src/lance_mice/{cache_semantics,semantic_pipeline,attention_regions_v2}.py`，`scripts/{prepare_attention_recollection,recollect_edival_attention,supervise_attention_recollection}.py` | 两机`outputs/attention_recollection/edival_semantic_20261009_v2`；runtime为`runtime/edival_semantic_20261009_v2_r2`；各机`validation/recollection_independent_completion.json` |
 | 前三项统计与图文，2026-10-09验收 | `analysis/edival_attention_semantic_v2/`，`scripts/build_edival_attention_report.py`及绘图／报告脚本 | 0号机`outputs/attention_analysis/edival_semantic_20261009_v2`，`local_acceptance.json`绑定最终科学清单与图文；图表根为`outputs/attention_reports/edival_semantic_20261009_v2` |
 | 后四项，2026-10-10验收 | [analysis/edival_attention_extended](../analysis/edival_attention_extended/README.md) | 0号机`outputs/attention_analysis/edival_extended_20261010_v1`保存全量，1号机同名根保存其分片及复算；`completion.json`、`validation/science.json`、`validation/local_publication.json`、`validation/final_binding.json`；图表根为`outputs/attention_reports/edival_extended_20261010_v1` |
+
+| 成败与固定head补充，2026-10-13 | [主分析](../analysis/edival_attention_preintervention/README.md)、[独立审计](../analysis/edival_attention_preintervention_audit/README.md) | 0号`outputs/attention_analysis/edival_preintervention_20261013_v1`，`final_acceptance.json`与`final_binding.json` |
+| ImgEdit全量，2026-10-13 | [全量分析](../analysis/imgedit_attention_full/README.md) | 0号`outputs/attention_analysis/imgedit_full_20261013_v1`，`completion.json`与`validation/final_binding.json` |
+
 
 v2小规模双机4会话12轮、观测开关24次生成通过真实36层缓存身份及像素验证；全量输出逐像素复现首次输出。前三项17张表与1716份派生数组通过独立公式、等权汇总与聚类区间检查。后四项6864组配对、61776项既有标量复现、双机18轮独立公式及12组真实配对检查通过。当前阶段采用独立公式实现，不冒称另一个Codex的复核。
 

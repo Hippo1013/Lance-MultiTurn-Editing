@@ -1,40 +1,46 @@
 # 实验文档索引
 
-当前阶段以 [exp0 状态与交接](exp0-status.md) 的带时间快照及服务器实时产物为准。历史部署与查看服务主要属于 `a800_0`；2026-10-07双协议实验同时使用 `a800_0`、`a800_1`，入口见下表。文档描述协议和入口；评分、图像及attention不入Git。
+先读[当前状态](exp0-status.md)，再按下列任务查阅。完整图像、attention、数值产物、裁判首答与清单留服务器；本仓库不依赖本地UMM私有报告。
 
-| 文档 | 用途与证据边界 |
+## 注意力研究
+
+| 入口 | 内容 |
 | --- | --- |
-| [双协议六组实验](sixrun-20261007.md) | 四卡动态队列、token／8×8区域attention、评分、监控与恢复 |
-| [双协议六组实验结果](sixrun-results-20261007.md) | 全量7928轮、评分分母、184.09GB attention、16项人工待审与独立验收 |
-| [实验存储布局](storage-layout-20261007.md) | /home/chs实体目录、全量归档位置、历史路径映射与本地结论边界 |
-| [实验资源清单](experiment-resources.md) | 当前实验必需权重、数据、固定来源、准备入口与候选边界 |
-| [实验源码版本](../versions/README.md) | 已完成推理与评分的确切源码对应关系 |
-| [exp0 状态与交接](exp0-status.md) | 当前任务、产物定位、终态条件与部署差异 |
-| [六组推理结果对照](sixrun-review.md) | 8775，最新 EdiVal／MICE／ImgEdit 的 bare/chat 全量真实会话 |
-| [MICE第一版结果](mice-first-edition-results.md) | 720会话2160轮，31人工项补全、分母与CM/CU/轮次/类型统计 |
-| [Qwen 单次评分](scoring-qwen-once.md) | 单票与首答策略；旧v3运行及新六组身份分开 |
-| [评分协议](scoring-protocol.md) | 历史双裁判v2、IF/CC/GA规则、官方差异及缓存 |
-| [裁判提示词](scoring-prompts.md) | 历史基础正文、新六组最小输出约束与图像顺序 |
-| [评分环境](scoring-environment.md) | 固定模型、隔离环境、安装和历史GPU冒烟 |
-| [评分工程验收](scoring-validation.md) | v1的12/120轮证据，不能当作当前裁判准确率 |
-| [EdiVal 推理](edival-inference.md) | CSV前缀、ZIP原图、512尺寸与冻结运行 |
-| [EdiVal 查看](edival-review.md) | 8770全量页面；572会话及2288张HTTP图片复核通过 |
-| [EdiVal 官方评分环境](edival-scoring-environment.md) | 八项官方模型、EdiVal/独立裁判/HPS环境；GPU1组件检查通过；全量入口见评分接口 |
-| [EdiVal 官方评分接口](edival-scoring.md) | 官方 multipass 函数、结果映射、双卡会话分片与评分证据 |
-| [EdiVal 官方评分结果](edival-scoring-results.md) | 全量终态、逐轮分量、有效分母与独立复核 |
-| [EdiVal 论文格式评分表](edival-paper-tables.md) | 累计IF、官方CC/O、VQ及两种Δ口径 |
-| [MICE裁判失败分析](scoring-prompt-failure-analysis.md) | 31项输出失败及合法格式回答的语义边界 |
-| [MICE提示词候选](scoring-prompt-candidates.md) | 已部署的最小修改及尚未采用的候选对照 |
-| [MICE人工待定评分](mice-pending-human-review.md) | 8772、31项人工判断、规则/原证据/独立持久化 |
-| [MICE 查看](mice-review.md) | 8768 bare抽查及8765历史页面 |
-| [ImgEdit 人工评分](imgedit-human-review.md) | 8769 bare人工表及8767历史表、持久化与分母 |
-| [Attention分析](attention-analysis.md) | v2前三项及后四项的源码、数据身份、CPU检查与验收入口 |
-| [Attention语义验收](attention-semantic-validation.md) | 真实缓存身份、v1限制与v2必需门槛 |
-| [源码同步](source-sync.md) | GitHub发布范围、克隆自检与服务器冻结部署边界 |
-| [Attention 观测](attention-observation.md) | 新token／8×8区域字段、旧分组字段及解释限制 |
-| [原生速度试跑](native-speed-probe.md) | 2026-10-04旧封装、单次粗略速度参考 |
-| [伪文字诊断](text-artifact-diagnosis.md) | 封装消融与后续bare协议的证据边界 |
+| [分析实现](attention-analysis.md) | EdiVal七项、成败／固定head补充、ImgEdit全量分析与CPU检查 |
+| [观测格式](attention-observation.md) / [语义验收](attention-semantic-validation.md) | token／8×8区域字段、历史格式、v1缺陷与真实缓存验证 |
+| [干预实现](attention-intervention.md) | 对象与位置选择、28次小批量验证、alpha=1及FP32对照 |
+| [第三轮整体干预](global-intervention.md) | 4004项固定历史运行、首次证据及全批回执 |
+| [单模型请求批处理](packed-batch.md) | KV／mask／mRoPE／CFG隔离、B12生产与B32不采纳边界 |
 
-旧EdiVal独立运行的 [512验收](edival-validation-512-20261005.json) 是该版门槛；[768验收](edival-validation-20261005.json) 属于历史；[页面启动检查](edival-viewer-launch-20261005.json) 不代表全量终态。2026-10-06全量推理和HTTP图片复核均passed；完整证据在对应 `outputs/edival/full_512_bare_20261005_attention/` 与 `outputs/review/edival_512_bare_20261005/`，少量终态JSON已同步本地。完整图像、attention、逐次裁判证据及人工评分主库按约定保存在实验服务器，无需同步本地，源码与部署的同步边界见[源码同步](source-sync.md)。
+## 推理与资源
 
-阅读当前研究先读状态→Attention分析；核对能力基线读六组结果→六组协议→存储布局；历史评分与查看文档只解释各自独立运行。文档中的已同步小型JSON属于2026-10-06历史事实，2026-10-07之后不继续下载原始产物或清单。本地保留研究知识与必要源码，完整实验数据留服务器。
+| 入口 | 内容 |
+| --- | --- |
+| [六组实验](sixrun-20261007.md) / [结果](sixrun-results-20261007.md) | bare／chat全量协议、评分分母、16项待审及验收 |
+| [EdiVal推理](edival-inference.md) | 572会话CSV前缀、ZIP原图、512冻结运行 |
+| [资源清单](experiment-resources.md) / [存储布局](storage-layout-20261007.md) | 固定来源、环境、归档位置和历史路径映射 |
+| [源码同步](source-sync.md) / [版本索引](../versions/README.md) | 发布、部署、冻结实现与历史复现 |
+
+## 评分协议
+
+| 入口 | 内容 |
+| --- | --- |
+| [MICE单票](scoring-qwen-once.md) / [规则](scoring-protocol.md) / [提示词](scoring-prompts.md) | 首答、人工未决、IF／CC／GA与历史双裁判差异 |
+| [MICE环境](scoring-environment.md) / [工程验收](scoring-validation.md) | 模型、隔离环境和历史验证范围 |
+| [MICE第一版结果](mice-first-edition-results.md) | 旧bare的31项人工补评与固定快照，独立于六组 |
+| [失败分析](scoring-prompt-failure-analysis.md) / [提示词候选](scoring-prompt-candidates.md) | 原始故障、已采用的最小约束与未采用候选 |
+| [EdiVal环境](edival-scoring-environment.md) / [接口](edival-scoring.md) | 官方组件、multipass映射与双卡评分 |
+| [EdiVal旧bare结果](edival-scoring-results.md) / [论文口径](edival-paper-tables.md) | 当轮IF、累计IF、CC／O、VQ及有效分母 |
+
+## 结果查看与历史诊断
+
+| 入口 | 本机转发端口与身份 |
+| --- | --- |
+| [六组对照](sixrun-review.md) | 8775，bare／chat三bench全量 |
+| [MICE人工窗口](mice-pending-human-review.md) | 8772，旧31项，已补评 |
+| [MICE抽查](mice-review.md) | 8768，旧bare；8765为更早页面 |
+| [ImgEdit人工表](imgedit-human-review.md) | 8769，旧bare；8767为旧表 |
+| [EdiVal全量查看](edival-review.md) | 8770，旧512 bare |
+| [原生速度试跑](native-speed-probe.md) / [伪文字诊断](text-artifact-diagnosis.md) | 旧封装的历史性能与消融，不能套用为当前能力结论 |
+
+端口是部署入口，服务状态须现场核查。旧EdiVal的[512验收](edival-validation-512-20261005.json)、[768验收](edival-validation-20261005.json)及[页面启动检查](edival-viewer-launch-20261005.json)保留各自历史身份；启动检查不替代全量终态。

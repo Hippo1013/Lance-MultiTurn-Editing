@@ -2,10 +2,6 @@
 
 本表记录当前exp0的资源需求与固定来源，供本地理解实验和在服务器准备资源。权重、原始数据与下载缓存保存在服务器；本地只维护清单、配置、方法和结论。下列固定来源沿用0号机记录；2026-10-07六组实验所需权重、三项benchmark、六个环境和EdiVal工具已在1号机部署验收。候选资源仍主要属于0号机，不推定1号机拥有全部候选副本。两机共用权重和原始数据集可长期放公共资源目录；实验环境、工具及产物留各自/home/chs，见 [存储布局](storage-layout-20261007.md)。核查日期：2026-10-07。
 
-## 资源范围
-
-当前实验使用Lance进行完整历史图文交错推理，在MICE、ImgEdit、EdiVal上测量能力，记录attention供后续分析。推理输入沿用模型前轮生成图，不用GT替换历史。六组实验中MICE bare/chat各采用Qwen3.6-27B单票，16个首答组件待人工复核；ImgEdit两版本次未新增评分。历史ImgEdit人工表与MICE31项补评独立保留；EdiVal两版沿用官方评分组件。EdiVal七项attention描述分析已完成，源码与验收见[分析入口](attention-analysis.md)；干预、VINCIE训练适配及候选数据集实验尚未开展。
-
 ## 推理模型
 
 来源：[bytedance-research/Lance](https://huggingface.co/bytedance-research/Lance)，固定revision `7395315758865e6f56ab87ad06a88c7ac172f056`。服务器目录 `/home/chs/model/Lance`。

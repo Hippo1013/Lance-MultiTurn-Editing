@@ -290,6 +290,16 @@ class LanceHistoryPipeline(LancePipeline):
         for key in ("key_values_lens", "packed_indexes", "packed_key_value_indexes"):
             gen_input.pop(key, None)
 
+        intervention = None
+        if history.get("intervention") is not None:
+            if history.get("attention_output"):
+                raise ValueError('Read-only observer cannot label post-intervention probabilities; use intervention evidence')
+            if settings.attention_format != 'target-token-region-stats-v2':
+                raise ValueError('Intervention requires corrected v2 cache semantics')
+            from .intervention import AttentionIntervention
+            intervention = AttentionIntervention(self.bagel, gen_trace, gen["kv_lens"][0],
+                int(gen_input["packed_text_ids"].numel()), int(gen_input["packed_init_noises"].shape[0]),
+                settings.steps, history['intervention'])
         observer = None
         if history.get("attention_output"):
             if settings.attention_format == "target-token-region-stats-v2":
@@ -300,7 +310,7 @@ class LanceHistoryPipeline(LancePipeline):
                 from .attention import AttentionObserver
             observer = AttentionObserver(self.bagel, gen_trace, gen["kv_lens"][0],
                 int(gen_input["packed_text_ids"].numel()), int(gen_input["packed_init_noises"].shape[0]), settings.steps)
-        with self._measure("denoise"), torch.autocast(**self._autocast_kwargs()), (observer or nullcontext()):
+        with self._measure("denoise"), torch.autocast(**self._autocast_kwargs()), (observer or nullcontext()), (intervention or nullcontext()):
             latents, *_ = self.bagel.generate_image(
                 past_key_values=gen["past_key_values"],
                 cfg_text_past_key_values=(neg or gen)["past_key_values"],
@@ -327,6 +337,8 @@ class LanceHistoryPipeline(LancePipeline):
         }
         if observer is not None:
             metadata["attention"] = observer.save(history["attention_output"])
+        if intervention is not None:
+            metadata["intervention"] = intervention.evidence()
         if history.get("end_session") or settings.cache_mode == "none":
             self._clear_history()
         return DiffusionOutput(output={"payload": {"image": image},

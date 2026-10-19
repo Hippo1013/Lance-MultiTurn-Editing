@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ImgEdit 对象分配三维视图</title><style>
+:root{--foreground:#243449;--background:#fff;--border:#dce3eb;--viz-series-1:#287aa1;--blue:#3076af;--red:#ba3d38}body{margin:24px;font:15px system-ui,"PingFang SC",sans-serif;color:var(--foreground);background:#fff}#allocation-explorer{max-width:1400px;margin:auto}.viz-controls{display:flex;gap:25px;flex-wrap:wrap}.form-label{display:flex;gap:12px;align-items:center}.form-select{padding:6px}.viz-row{display:flex;flex-wrap:wrap;gap:16px;margin:20px 0}.form-check{display:flex;gap:5px;align-items:center}h3{font-size:24px}.tabular-nums{font-variant-numeric:tabular-nums;margin:8px 0}</style><body><p>ImgEdit：第1、2轮各30个会话，第3轮28个会话。颜色为会话等权均值；隐藏对象不重新归一化。</p>
+<div id="allocation-explorer">
+<h3>层、去噪步骤与对象分配</h3>
+<div class="viz-controls">
+<label class="form-label">编辑轮次<select class="form-select" id="av-turn"><option value="1">第1轮</option><option value="2">第2轮</option><option value="3" selected>第3轮</option></select></label>
+<label class="form-label">颜色含义<select class="form-select" id="av-mode"><option value="mass">实际份额（%）</option><option value="delta" selected>相对本轮平均的变化（百分点）</option></select></label>
+<label class="form-label">去噪步骤<input class="form-range" id="av-step" type="range" min="1" max="30" value="10"></label>
+<label class="form-label">模型层<input class="form-range" id="av-layer" type="range" min="1" max="36" value="8"></label>
+</div>
+<div id="av-objects" class="viz-row"></div>
+<div id="av-plot" role="img" aria-label="可旋转的对象分层三维注意力热图" style="height:650px"></div>
+<div id="av-detail" aria-live="polite" class="tabular-nums"></div>
+<div id="av-bars" role="img" aria-label="选定层与去噪步骤的全部对象份额" style="height:380px"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script type="application/json" id="av-data">__ALLOCATION_DATA__</script>
+<script>
+(()=>{
+const root=document.getElementById('allocation-explorer'),data=JSON.parse(document.getElementById('av-data').textContent),get=id=>root.querySelector('#'+id);
+const turn=get('av-turn'),mode=get('av-mode'),step=get('av-step'),layer=get('av-layer');
+let hidden=new Set(),camera={eye:{x:2,y:-2.5,z:1.5}};
+const saved=window.openai?.widgetState?.modelContent;
+if(saved){turn.value=String(saved.turn||3);mode.value=saved.mode||'delta';step.value=saved.step||10;layer.value=saved.layer||8;}
+function color(name){const el=document.createElement('span');el.style.color='var('+name+')';root.appendChild(el);const c=getComputedStyle(el).color;el.remove();return c;}
+function palette(){return {fg:color('--foreground'),bg:color('--background'),line:color('--border'),pos:color('--viz-series-1'),neg:color('--blue'),positive:color('--red')};}
+function persist(){window.openai?.setWidgetState?.({modelContent:{turn:+turn.value,mode:mode.value,step:+step.value,layer:+layer.value},privateContent:null})?.catch(()=>{});}
+function choices(){get('av-objects').replaceChildren();data[turn.value].labels.forEach((name,i)=>{const l=document.createElement('label');l.className='form-check';const c=document.createElement('input');c.type='checkbox';c.className='form-check-input';c.checked=!hidden.has(i);c.onchange=()=>{c.checked?hidden.delete(i):hidden.add(i);draw();};const s=document.createElement('span');s.className='form-check-label';s.textContent=name;l.append(c,s);get('av-objects').append(l);});}
+function draw(){const d=data[turn.value],p=palette(),delta=mode.value==='delta',all=d.mass.flat(2),bound=delta?Math.max(...d.mass.flatMap((a,i)=>a.flat().map(v=>Math.abs(v-d.baseline[i])))):Math.max(...all);const traces=[];
+d.mass.forEach((a,i)=>{if(hidden.has(i))return;const c=a.map(row=>row.map(v=>delta?v-d.baseline[i]:v));traces.push({type:'surface',name:d.labels[i],x:Array.from({length:30},(_,j)=>j+1),y:Array.from({length:36},(_,j)=>j+1),z:Array.from({length:36},()=>Array(30).fill(i)),surfacecolor:c,cmin:delta?-bound:0,cmax:bound,colorscale:delta?[[0,p.neg],[.5,p.bg],[1,p.positive]]:[[0,p.bg],[1,p.pos]],showscale:traces.length===0,colorbar:{title:delta?'百分点':'%',len:.6,thickness:12},opacity:1,lighting:{ambient:1,diffuse:0,specular:0},hovertemplate:d.labels[i]+'<br>步骤 %{x} · 层 %{y}<br>颜色值 %{surfacecolor:.3f}'+(delta?' 个百分点':'%')+'<extra></extra>'});});
+Plotly.react(get('av-plot'),traces,{width:root.clientWidth,height:650,margin:{l:15,r:25,t:20,b:55},paper_bgcolor:'rgba(0,0,0,0)',font:{color:p.fg},uirevision:'allocation-camera',scene:{camera:root.clientWidth<500?{eye:{x:3.2,y:-4,z:2.4}}:camera,bgcolor:'rgba(0,0,0,0)',aspectratio:{x:1.2,y:1.2,z:1.5},xaxis:{title:'去噪步骤',range:[1,30],gridcolor:p.line},yaxis:{title:'模型层',range:[1,36],gridcolor:p.line},zaxis:{title:'',tickvals:d.labels.map((_,i)=>i),ticktext:root.clientWidth<500?d.labels.map(v=>v.replace('其余上下文/图像标记','其他/标记').replace('历史生成图','历史图').replace('当前生成图','目标图')):d.labels,range:[-.3,d.labels.length-.7],gridcolor:p.line}}},{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});bars();}
+function bars(){const d=data[turn.value],p=palette(),s=+step.value,l=+layer.value,v=d.mass.map(a=>a[l-1][s-1]);get('av-detail').textContent=`第${turn.value}轮 · 第${s}个去噪步骤 · 第${l}层 · 份额合计 ${v.reduce((a,b)=>a+b,0).toFixed(3)}%`;
+Plotly.react(get('av-bars'),[{type:'bar',orientation:'h',y:d.labels,x:v,marker:{color:p.pos},text:v.map(x=>x.toFixed(2)+'%'),textposition:'auto',hovertemplate:'%{y}：%{x:.3f}%<extra></extra>'},{type:'scatter',mode:'markers',y:d.labels,x:d.baseline,marker:{color:p.fg,symbol:'line-ns-open',size:13},name:'本轮全程平均',hovertemplate:'全程平均：%{x:.3f}%<extra></extra>'}],{width:root.clientWidth,height:380,showlegend:false,margin:{l:130,r:15,t:8,b:65},paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{color:p.fg},xaxis:{title:root.clientWidth<500?'注意力（%）':'占全部注意力的比例（%）；竖线为本轮平均',range:[0,100],gridcolor:p.line},yaxis:{autorange:'reversed'}},{responsive:true,displayModeBar:false});}
+turn.onchange=()=>{hidden=new Set();choices();draw();persist();};mode.onchange=()=>{draw();persist();};step.oninput=layer.oninput=()=>{bars();persist();};choices();draw();
+get('av-plot').on('plotly_click',e=>{const q=e.points[0];if(q){step.value=Math.round(q.x);layer.value=Math.round(q.y);bars();persist();}});
+window.addEventListener('openai:set_globals',e=>{const s=e.detail?.globals?.widgetState?.modelContent;if(s){turn.value=s.turn||3;mode.value=s.mode||'delta';step.value=s.step||10;layer.value=s.layer||8;choices();draw();}});
+let lastWidth=root.clientWidth;new ResizeObserver(()=>{if(root.clientWidth!==lastWidth){lastWidth=root.clientWidth;draw();}}).observe(root);
+new MutationObserver(()=>draw()).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+})();
+</script>
+
+</body></html>

@@ -12,7 +12,7 @@ from .protocol import PROTOCOL_VERSION, derive_seed
 from .settings import Settings
 
 
-def history_payload(session_id, images, instructions, settings, *, audit=False, end_session=False, attention_path=None):
+def history_payload(session_id, images, instructions, settings, *, audit=False, end_session=False, attention_path=None, intervention=None):
     if not instructions or len(images) != len(instructions):
         raise ValueError("Images and instructions must have equal nonzero length")
     payload = {
@@ -27,6 +27,9 @@ def history_payload(session_id, images, instructions, settings, *, audit=False, 
     }
     if attention_path is not None:
         payload["extra_args"]["lance_history"]["attention_output"] = str(Path(attention_path).resolve())
+    if intervention is not None:
+        from .intervention import InterventionConfig
+        payload["extra_args"]["lance_history"]["intervention"] = asdict(InterventionConfig.parse(intervention))
     return payload
 
 
@@ -73,9 +76,9 @@ class OmniBackend:
             custom_pipeline_args={"pipeline_class": pipeline_class},
         )
 
-    def edit(self, session_id, images, instructions, *, end_session=False, attention_path=None):
+    def edit(self, session_id, images, instructions, *, end_session=False, attention_path=None, intervention=None):
         payload = history_payload(session_id, images, instructions, self.settings,
-                                  audit=self.audit, end_session=end_session, attention_path=attention_path)
+                                  audit=self.audit, end_session=end_session, attention_path=attention_path, intervention=intervention)
         params = copy.deepcopy(self.engine.default_sampling_params_list)
         params[0].num_inference_steps = self.settings.steps
         params[0].seed = derive_seed(self.settings.seed, session_id, "noise", len(instructions))
