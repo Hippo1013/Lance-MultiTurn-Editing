@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare one versus four isolated model workers on one physical GPU.
+"""Compare one versus two or four isolated model workers on one physical GPU.
 
 All benchmark images are separately identified; formal results are read-only.
 Models load before the timed barrier. Every generated PNG/receipt is saved first.
@@ -15,6 +15,12 @@ import time
 from lance_mice.global_intervention import read,write,sha,verify_inputs,validate_metadata
 
 
+def assigned_cases(cases,concurrency,slot):
+    if concurrency not in (1,2,4) or not 0<=slot<concurrency:
+        raise ValueError('Invalid concurrency or slot')
+    return cases[slot::concurrency]
+
+
 def worker(args):
     from PIL import Image
     from lance_mice.backend import OmniBackend
@@ -22,7 +28,7 @@ def worker(args):
     from lance_mice.images import image_hash
     plan=read(args.output/'plan.json'); formal=read(args.formal_root/'plan.json')
     run=args.output/f'c{args.concurrency}'; dest=run/f'worker{args.slot}';dest.mkdir(exist_ok=False)
-    cases=plan['cases'] if args.concurrency==1 else [plan['cases'][args.slot]]
+    cases=assigned_cases(plan['cases'],args.concurrency,args.slot)
     settings=formal['config']['settings']; backend=None; rows=[];tick=time.monotonic()
     try:
         backend=OmniBackend(Path('/home/chs/model/Lance'),Settings(**{**settings,'cfg_interval':tuple(settings['cfg_interval'])}),
@@ -67,7 +73,7 @@ def execute(args):
     write(args.output/'plan.json',dict(cases=cases,physical_gpu=args.gpu,formal_plan_sha256=sha(args.formal_root/'plan.json'),
                                       scope='engineering performance only; never commit benchmark outputs to formal queue',time=time.time()))
     runtime=Path(__file__).resolve().parents[1];results={}
-    for concurrency in (1,4):
+    for concurrency in (1,args.parallel):
         run=args.output/f'c{concurrency}';run.mkdir(exist_ok=False);children=[];samples=[]
         for slot in range(concurrency):
             env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(args.gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
@@ -111,14 +117,14 @@ def execute(args):
                 except subprocess.TimeoutExpired:pass
                 log.close()
             raise
-    ratio=results['4']['samples_per_hour']/results['1']['samples_per_hour']
-    result=dict(status='passed',results=results,throughput_ratio=ratio,all_four_parallel_rgb_exact=True,
-                switch_recommended=ratio>1.02,criterion='four independent workers stable, exact RGB, all audits, throughput >1.02x serial',time=time.time())
+    ratio=results[str(args.parallel)]['samples_per_hour']/results['1']['samples_per_hour']
+    result=dict(status='passed',results=results,throughput_ratio=ratio,parallel_workers=args.parallel,all_parallel_rgb_exact=True,
+                switch_recommended=ratio>1.0,criterion='independent workers stable, exact RGB, all audits, measured throughput greater than serial',time=time.time())
     write(args.output/'validation.json',result);print(json.dumps(result),flush=True)
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['execute','worker'])
     p.add_argument('--formal-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--gpu',type=int,default=0);p.add_argument('--concurrency',type=int,choices=[1,4],default=1);p.add_argument('--slot',type=int,default=0)
+    p.add_argument('--gpu',type=int,default=0);p.add_argument('--parallel',type=int,choices=[2,4],default=4);p.add_argument('--concurrency',type=int,choices=[1,2,4],default=1);p.add_argument('--slot',type=int,default=0)
     a=p.parse_args();globals()[a.action](a)

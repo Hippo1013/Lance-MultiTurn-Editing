@@ -174,7 +174,7 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--token-file',type=Path,required=True)
     parser.add_argument('--host',choices=['a800_0','a800_1'])
-    parser.add_argument('--workers-per-gpu',type=int,choices=[1,4],default=1)
+    parser.add_argument('--workers-per-gpu',type=int,choices=[1,2,4],default=1)
     parser.add_argument('--url',default='http://172.17.217.107:18879')
     parser.add_argument('--bind',default='172.17.217.107'); parser.add_argument('--port',type=int,default=18879)
     args=parser.parse_args(); globals()[args.action](args)
