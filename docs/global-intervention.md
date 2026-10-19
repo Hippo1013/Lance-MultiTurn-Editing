@@ -19,8 +19,10 @@
 
 supervisor在worker进程组退出且对应GPU无计算进程时恢复本机burn；无法证明GPU空闲时记录error并交由监控处理。最终验收须另核对模型进程退出、四卡各一burn实际加载、monitor/watch_dog保持原状，写 `final_receipt.json`。仅supervisor写“started”不代表burn终态验收。
 
-## 事件监测
+## 定时监测
 
-`watch_global_intervention.py --thread <本聊天ID> --state <自动化目录状态文件>` 为本地无模型进程，通过SSH连接0号机长轮询 `/watch`，平时仅阻塞等待。仅error、worker_exit、generation_complete、validation_complete触发 `codex queue` 消息；相同连接故障去重。每5分钟的桌面heartbeat负责兜底检查与自主处理。正式运行须验证queue确实能唤醒本聊天，若不支持则明确披露只能依赖heartbeat。桌面需在线，服务器推理与本机supervisor独立运行。
+用户已取消事件驱动要求，仅使用当前聊天的heartbeat `edival` 每5分钟检查一次。正常推进静默，完成、新错误或明确停滞时处理并汇报。事件watcher及其连接已停，不自动恢复。桌面需要在线，服务器推理与本机supervisor独立运行。
 
-详细回执和原始文件只留服务器；本地报告仅记录版本、覆盖、吞吐、验收与证据位置。完成后暂停heartbeat、停止watcher和本批传输/协调服务、清理临时凭据，保留正式源码及研究证据。
+当前运行源码为两机 `runtime/edival_global_t3_a2_v1_r2`，原r1保留，plan不改，源码修订绑定 `runtime_revisions/edival_global_t3_a2_v1_r2.json`。r1首批四项因活元数据tuple/list比较误拦截，首次图像未落盘；失败记录和请求在各机 `hosts/<host>/attempts/initial`，r2以相同配置seed技术重试，并在回执绑定 `scheduler/recovery_20261019_r2.json`。r2先保存图像与回执再验收，6项调度/活元数据回归双机通过，干预数值核心不改。当前日志为 `hosts/<host>/attempts/r2/logs/gpu{0,1}.log`，进度仍为 `hosts/<host>/progress/`。
+
+详细回执和原始文件只留服务器；本地报告仅记录版本、覆盖、吞吐、验收与证据位置。完成后暂停heartbeat，停止本批传输/协调服务，清理临时凭据，保留正式源码及研究证据。
