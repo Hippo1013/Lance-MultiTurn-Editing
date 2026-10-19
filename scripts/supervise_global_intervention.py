@@ -124,15 +124,17 @@ def restore_burn(host,gpu,worker_pgid):
 
 def supervise(args):
     root=args.root; runtime=Path(__file__).resolve().parents[1]; base=root/'hosts'/args.host
-    (base/'logs').mkdir(parents=True,exist_ok=True)
+    attempt=os.environ.get('GLOBAL_INTERVENTION_ATTEMPT','initial')
+    attempt_base=base/'attempts'/attempt
+    (attempt_base/'logs').mkdir(parents=True,exist_ok=False)
     c=Client(args.url,args.token_file.read_text().strip())
     children={}; resources={}; errors=[]
-    write(base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time()))
+    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time()))
     try:
         for gpu in (0,1):
             env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
                      OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
-            log=(base/'logs'/f'gpu{gpu}.log').open('x')
+            log=(attempt_base/'logs'/f'gpu{gpu}.log').open('x')
             command=[sys.executable,str(runtime/'scripts/run_global_intervention.py'),'worker','--root',str(root),
                      '--host',args.host,'--gpu',str(gpu),'--url',args.url,'--token-file',str(args.token_file)]
             p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -152,8 +154,10 @@ def supervise(args):
                 del children[gpu]
             time.sleep(2)
     finally:
-        write(base/'completion.json',dict(status='failed' if errors else 'generation_workers_exited',errors=errors,
-              burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.'))
+        result=dict(status='failed' if errors else 'generation_workers_exited',errors=errors,attempt=attempt,
+              burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
+        write(attempt_base/'completion.json',result)
+        write(base/'completion.json',result,replace=True)
 
 
 if __name__=='__main__':

@@ -41,3 +41,23 @@ class QueueTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+class MetadataBoundaryTests(unittest.TestCase):
+    def test_live_tuple_and_serialized_list_have_same_strict_config(self):
+        import copy,json
+        from lance_mice.global_intervention import validate_metadata
+        rows=[dict(step=s,layer=l,heads=list(range(1,17)),stats=[[.1,.18,1e-7,1e-7]]*16)
+              for s in range(1,31) for l in range(1,37)]
+        cfg=dict(objects=('T1',),alpha=2,query_chunk=64,recompute_noop=False,steps=None,layers=None,heads=None,layer_heads=None)
+        checks={f'{kind}:layer{l}':30 for l in range(36) for kind in ['target_query','positive_query','positive_key']}
+        meta=dict(session_id='edival/test',turn=3,protocol='lance-history-chat-v1',image_hashes=['i0','i1','i2'],seed=42,
+                  cache_identity_audit=dict(status='passed',layers=list(range(36)),checks=checks),
+                  positive_trace=[dict(kind='text',role='history',turn=1,tokens=[3,6])],
+                  intervention=dict(config=cfg,status='passed',branch='positive',unselected_output_exact=True,
+                       visited_positions=1080,selected_positions=1080,target_query_count=1024,rows=rows,key_positions=[3,4,5]))
+        entry=dict(session_id='edival/test',input_hashes=['i0','i1','i2'],seed=42)
+        live=validate_metadata(meta,entry,['T1'])
+        disk=validate_metadata(json.loads(json.dumps(meta)),entry,['T1'])
+        self.assertEqual(live,disk)
+        bad=copy.deepcopy(meta);bad['intervention']['config']['alpha']=3
+        with self.assertRaises(AssertionError):validate_metadata(bad,entry,['T1'])

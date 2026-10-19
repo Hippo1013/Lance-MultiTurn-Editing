@@ -14,7 +14,7 @@ import time
 import urllib.request
 
 from lance_mice.global_intervention import (BATCH, FILES, Queue, read, result_dir, sha, task_key,
-                                           validate_metadata, validate_result, verify_inputs, write)
+                                           validate_metadata, validate_result, verify_inputs, write, runtime_identity)
 
 
 def environment():
@@ -155,7 +155,7 @@ def worker(args):
     import torch
     c=client(args); root=args.root; plan=read(root/'plan.json'); config=plan['config']; owner=f'{args.host}/gpu{args.gpu}'
     runtime=Path(__file__).resolve().parents[1]
-    for rel,expected in read(root/'runtime_manifest.json')['files'].items():assert sha(runtime/rel)==expected,rel
+    runtime_hash=runtime_identity(root,runtime)
     assert c.request('/artifact/plan.json',raw=True)==(root/'plan.json').read_bytes()
     backend=None; task=None; completed=0; prior=None; session_cache={}; load_start=time.time()
     progress=root/'hosts'/args.host/'progress'/f'gpu{args.gpu}.json'
@@ -182,11 +182,10 @@ def worker(args):
             image,meta=backend.edit(entry['session_id'],session_cache['images'],entry['instructions'],end_session=True,
                                     intervention=dict(objects=config['conditions'][task['condition']],alpha=2))
             seconds=time.time()-tick
-            validate_metadata(meta,entry,config['conditions'][task['condition']])
             io_start=time.time(); image.save(dest/'turn_3.png')
             receipt=dict(key=task['key'],condition=task['condition'],settings=config['settings'],instructions=entry['instructions'],baseline_files=entry['files'],
                  plan_sha256=sha(root/'plan.json'),backend=meta,output_hash=image_hash(image),png_sha256=sha(dest/'turn_3.png'),seconds=seconds,
-                 load_seconds=load_seconds,created=time.time(),origin=dict(kind='first_generation',host=args.host,owner=owner,pid=os.getpid(),runtime=str(runtime)))
+                 runtime_manifest_sha256=runtime_hash,load_seconds=load_seconds,created=time.time(),origin=dict(kind='first_generation',host=args.host,owner=owner,pid=os.getpid(),runtime=str(runtime)))
             write(dest/'turn_3.json',receipt)
             row=validate_result(dest,task,entry,config['conditions'][task['condition']],sha(root/'plan.json'))
             if args.host=='a800_1':

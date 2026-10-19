@@ -38,6 +38,20 @@ def write(path, value, *, replace=False):
             f.write(data); f.flush(); os.fsync(f.fileno())
 
 
+def runtime_identity(root, runtime):
+    root, runtime = Path(root), Path(runtime)
+    original = read(root/'runtime_manifest.json')
+    manifest_path = root/'runtime_manifest.json' if runtime == Path(original['runtime']) else root/'runtime_revisions'/f'{runtime.name}.json'
+    manifest = read(manifest_path)
+    if manifest_path != root/'runtime_manifest.json':
+        assert manifest['predecessor_sha256'] == sha(root/'runtime_manifest.json')
+        assert manifest['plan_sha256'] == sha(root/'plan.json')
+        assert manifest['runtime'] == str(runtime)
+    for rel, expected in manifest['files'].items():
+        assert sha(runtime/rel) == expected, rel
+    return sha(manifest_path)
+
+
 def task_key(sid, condition):
     return f'{sid}:3:{condition}'
 
@@ -90,7 +104,7 @@ def validate_metadata(meta, entry, objects):
         assert audit['checks'][f'positive_key:layer{layer}'] >= 30
     ev = meta['intervention']; cfg = ev['config']
     assert ev['status'] == 'passed' and ev['branch'] == 'positive'
-    assert cfg['objects'] == objects and cfg['alpha'] == 2 and cfg['query_chunk'] == 64
+    assert list(cfg['objects']) == list(objects) and cfg['alpha'] == 2 and cfg['query_chunk'] == 64
     assert not cfg['recompute_noop']
     assert all(cfg.get(k) is None for k in ['steps','layers','heads','layer_heads'])
     assert ev['unselected_output_exact'] and ev['visited_positions'] == ev['selected_positions'] == 1080
@@ -136,6 +150,8 @@ def validate_result(folder, task, entry, objects, plan_hash=None):
     with Image.open(folder/'turn_3.png') as im:
         im.load(); assert im.size == tuple(receipt['backend']['size'])
         assert image_hash(im.convert('RGB'))==receipt['output_hash']
+    if receipt['origin']['kind']=='first_generation':
+        assert runtime_identity(Path(folder).parents[5],receipt['origin']['runtime']) == receipt['runtime_manifest_sha256']
     row=validate_metadata(receipt['backend'],entry,objects)
     row.update(key=task['key'], png_sha256=sha(folder/'turn_3.png'), receipt_sha256=sha(folder/'turn_3.json'),
                seconds=receipt['seconds'], origin=receipt['origin'])
