@@ -39,11 +39,16 @@ class BatchHTTP(unittest.TestCase):
                     self.assertEqual(error.exception.code,403)
                     pause=root/'scheduler/paused.json';write(pause,dict(reason='test'))
                     self.assertEqual(post('a800_0/gpu0/slot0')['tasks'],[]);pause.unlink()
-                    first=post('a800_0/gpu0/slot0')['tasks'];self.assertEqual(len(first),12)
-                    with self.assertRaises(urllib.error.HTTPError) as error:post('a800_0/gpu0/slot0')
+                    owner_pause=root/'scheduler/paused_owners/a800_0_gpu0_slot0.json';write(owner_pause,dict(reason='single GPU benchmark'))
+                    self.assertEqual(post('a800_0/gpu0/slot0')['tasks'],[])
+                    self.assertEqual(q.status()['counts'],{'pending':13})
+                    first=post('a800_0/gpu1/slot0')['tasks'];self.assertEqual(len(first),12)
+                    with self.assertRaises(urllib.error.HTTPError) as error:post('a800_0/gpu1/slot0')
                     self.assertEqual(error.exception.code,409)
                     tail=post('a800_1/gpu1/slot0')['tasks'];self.assertEqual(len(tail),1)
                     self.assertEqual(len({t['key'] for t in first+tail}),13)
+                    owner_pause.unlink()
+                    self.assertEqual(post('a800_0/gpu0/slot0')['tasks'],[])
                 finally:
                     proc.terminate();proc.wait(timeout=5)
 

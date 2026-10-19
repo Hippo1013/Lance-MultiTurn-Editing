@@ -19,6 +19,11 @@ from lance_mice.global_intervention import Queue, read, result_dir, sha, task_ke
 from run_global_intervention import Client
 
 
+def claim_paused(root, owner):
+    assert valid_owner(owner)
+    return (root/"scheduler/paused.json").exists() or (root/"scheduler/paused_owners"/(owner.replace("/", "_")+".json")).exists()
+
+
 def serve(args):
     root=args.root; plan=read(root/'plan.json'); queue=Queue(root/'scheduler/queue.sqlite')
     token=args.token_file.read_text().strip(); condition=threading.Condition()
@@ -103,8 +108,8 @@ def serve(args):
                         os.link(temporary,dest); temporary.unlink()
                     self.reply({'status':'stored'}); return
                 data=json.loads(raw)
-                if self.path=='/claim':value={'task':None if (root/'scheduler/paused.json').exists() else queue.claim(data['owner'],data.get('previous'))}
-                elif self.path=='/claim_batch':value={'tasks':[] if (root/'scheduler/paused.json').exists() else queue.claim_batch(data['owner'],data['size'],data.get('previous'))}
+                if self.path=='/claim':value={'task':None if claim_paused(root,data['owner']) else queue.claim(data['owner'],data.get('previous'))}
+                elif self.path=='/claim_batch':value={'tasks':[] if claim_paused(root,data['owner']) else queue.claim_batch(data['owner'],data['size'],data.get('previous'))}
                 elif self.path=='/commit':
                     task=next(t for t in plan['tasks'] if t['key']==data['key']); host=data['owner'].split('/')[0]
                     checked=validate_result(result_dir(root,host,task),task,plan['sessions'][task['id']],
@@ -123,7 +128,11 @@ def serve(args):
     server=ThreadingHTTPServer((args.bind,args.port),Handler); server.daemon_threads=True
     write(root/'scheduler/coordinator.json',dict(pid=os.getpid(),hostname=socket.gethostname(),bind=args.bind,port=args.port,time=time.time(),runtime=str(Path(__file__).resolve().parents[1])),replace=True)
     print(json.dumps(dict(event='coordinator_ready',pid=os.getpid(),bind=args.bind,port=args.port)),flush=True)
-    server.serve_forever()
+    def terminate(signum,frame):
+        threading.Thread(target=server.shutdown,daemon=True).start()
+    signal.signal(signal.SIGTERM,terminate)
+    try:server.serve_forever()
+    finally:server.server_close()
 
 
 def run(command):return subprocess.check_output(command,text=True).strip()
@@ -147,15 +156,15 @@ def restore_burn(host,gpu,worker_pgid):
 
 
 def supervise(args):
-    root=args.root; runtime=Path(__file__).resolve().parents[1]; base=root/'hosts'/args.host
+    root=args.root; runtime=(args.worker_runtime or Path(__file__).resolve().parents[1]).resolve(); base=root/'hosts'/args.host
     attempt=os.environ.get('GLOBAL_INTERVENTION_ATTEMPT','initial')
     attempt_base=base/'attempts'/attempt
     (attempt_base/'logs').mkdir(parents=True,exist_ok=False)
     c=Client(args.url,args.token_file.read_text().strip())
     children={}; exited={}; resources={}; errors=[]
-    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time(),workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size))
+    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time(),workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size,gpus=args.gpus,worker_runtime=str(runtime)))
     try:
-        for gpu in (0,1):
+        for gpu in args.gpus:
             for slot in range(args.workers_per_gpu):
                 env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
                          OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
@@ -189,7 +198,7 @@ def supervise(args):
             time.sleep(2)
     finally:
         result=dict(status='failed' if errors else 'generation_workers_exited',errors=errors,attempt=attempt,
-              workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size,burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
+              workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size,gpus=args.gpus,worker_runtime=str(runtime),burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
         write(attempt_base/'completion.json',result)
         write(base/'completion.json',result,replace=True)
 
@@ -202,8 +211,11 @@ if __name__=='__main__':
     parser.add_argument('--host',choices=['a800_0','a800_1'])
     parser.add_argument('--workers-per-gpu',type=int,choices=[1,2,4],default=1)
     parser.add_argument('--batch-size',type=int,choices=[1,2,4,8,12],default=1)
+    parser.add_argument('--gpus',type=int,nargs='+',choices=[0,1],default=[0,1])
+    parser.add_argument('--worker-runtime',type=Path)
     parser.add_argument('--url',default='http://172.17.217.107:18879')
     parser.add_argument('--bind',default='172.17.217.107'); parser.add_argument('--port',type=int,default=18879)
     args=parser.parse_args()
+    if len(set(args.gpus))!=len(args.gpus):parser.error('Duplicate physical GPU')
     if args.batch_size>1 and args.workers_per_gpu!=1:parser.error('Packed batching requires one model worker per physical GPU')
     globals()[args.action](args)

@@ -316,7 +316,7 @@ class PackedLancePipeline(SemanticLancePipeline):
         if bundle is None:
             return super().forward(req)
         histories=bundle['histories'];n=len(histories)
-        if n not in (2,4,8,12):raise ValueError('Only batch2,4,8,12')
+        if n not in (2,4,8,12,32):raise ValueError('Only batch2,4,8,12,32')
         destination=Path(bundle['output_directory']).resolve()
         if not destination.is_dir() or list(destination.iterdir()):raise ValueError('Need empty precreated engineering destination')
         images=(prompt.get('multi_modal_data') or {})['image']
