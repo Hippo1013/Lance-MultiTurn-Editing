@@ -1,0 +1,26 @@
+# EdiVal第三轮整体干预运行协议
+
+批次 `edival_global_t3_a2_v1`，完整研究方案见本地 `整体干预/实验方案.md`。七对象、alpha=2、第三轮、572会话4004项；14份已验收pilot通过输入、配置、数值模块及首次产物身份核对后复用。仅生成第三轮，不运行裁判。原生基线引用完整验收归档 `outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival`，旧开发分机目录不具备完整覆盖。
+
+## 运行入口
+
+四台worker为两机各GPU0/1，每卡独立常驻模型。使用 `/home/chs/conda/envs/lance/bin/python`，设置 `PYTHONPATH=<runtime>/src`、`LANCE_AUDIT_ALL_LAYERS=1`。运行源码根为两机 `runtime/edival_global_t3_a2_v1`，结果根为两机 `outputs/interventions/edival_global_t3_a2_v1`。所有生成、队列、环境与源码实际位于本机 `/home/chs`，公共盘只读模型和原始数据资源。
+
+1. `run_global_intervention.py prepare --root <结果根>` 在0号机建立清单、逐文件SHA256、完整历史链验证、pilot复用与SQLite队列；拒绝已有根目录。
+2. `supervise_global_intervention.py serve --root <结果根> --token-file <token>` 在0号机提供认证后的任务、输入镜像及事件接口。协调器绑定本次确认的机间地址，端口18879；token使用600权限，不进Git或runtime包。队列只存0号机本地盘，通过事务分配唯一所有者。
+3. 输入、同哈希runtime和环境准备完成后，1号机 `run_global_intervention.py mirror ... --url <0号机URL>` 直接读取0号机输入，不经本地设备传送。镜像结果逐文件及RGB历史链核对。
+4. 按AGENT停止所用卡burn并确认释放后，各机 `supervise_global_intervention.py supervise --host <host> ...` 并行启动两卡。每个worker一次领取一项，优先同会话；进程常驻。每次调用使用同seed和固定历史，`end_session=True` 沿用已验收清缓存路径；不通过缓存复用验收前不开优化。未启动新alpha=1或原生对照。
+5. worker首先本机验证PNG/完整回执；1号机首次文件直接上传0号机同名分片，保留生产机及SHA256。协调器再次读盘验证后才提交done。传输重试只发送同一份落盘结果；不重新生成。任一技术失败保留现场，running/failed不自动超时重领。
+6. `validate_global_intervention.py --root <结果根> --host <host>` 分机读取，随后0号机不传host进行4004项全量验收。验证清单、源码、原历史链、seed、对象token、36层真实Query/Key身份、1080调用/17280头位置、数值误差、PNG解码、首次来源、数据库回执、唯一覆盖。
+
+## 故障处理
+
+不要直接重启worker来覆盖现场；running任务必须先确认原进程、请求目录和已有PNG/JSON。已完整保存的结果可重新验证后提交，不能重新调用模型；缺失回执的首次PNG也须保留并明确处理。修复源码使用新冻结版本，记录与原runtime的关系，不修改正在运行的版本。worker不会自动接管running或failed任务。
+
+supervisor在worker进程组退出且对应GPU无计算进程时恢复本机burn；无法证明GPU空闲时记录error并交由监控处理。最终验收须另核对模型进程退出、四卡各一burn实际加载、monitor/watch_dog保持原状，写 `final_receipt.json`。仅supervisor写“started”不代表burn终态验收。
+
+## 事件监测
+
+`watch_global_intervention.py --thread <本聊天ID> --state <自动化目录状态文件>` 为本地无模型进程，通过SSH连接0号机长轮询 `/watch`，平时仅阻塞等待。仅error、worker_exit、generation_complete、validation_complete触发 `codex queue` 消息；相同连接故障去重。每5分钟的桌面heartbeat负责兜底检查与自主处理。正式运行须验证queue确实能唤醒本聊天，若不支持则明确披露只能依赖heartbeat。桌面需在线，服务器推理与本机supervisor独立运行。
+
+详细回执和原始文件只留服务器；本地报告仅记录版本、覆盖、吞吐、验收与证据位置。完成后暂停heartbeat、停止watcher和本批传输/协调服务、清理临时凭据，保留正式源码及研究证据。

@@ -1,0 +1,203 @@
+"""Create-only fixed-history intervention evidence and a single-host SQLite queue.
+
+CUDA is imported only by the worker. No lease expiry or automatic regeneration.
+"""
+from __future__ import annotations
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import time
+
+BATCH = 'edival_global_t3_a2_v1'
+FILES = ['session.json', 'turn_0_input.png', 'turn_1.png', 'turn_2.png', 'turn_3.png',
+         'turn_1.json', 'turn_2.json', 'turn_3.json']
+
+
+def sha(path):
+    with Path(path).open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
+
+
+def write(path, value, *, replace=False):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(value, indent=2, allow_nan=False) + '\n'
+    if replace:
+        temporary = path.with_name(path.name + f'.{os.getpid()}.tmp')
+        with temporary.open('x') as f:
+            f.write(data); f.flush(); os.fsync(f.fileno())
+        os.replace(temporary, path)
+    else:
+        with path.open('x') as f:
+            f.write(data); f.flush(); os.fsync(f.fileno())
+
+
+def task_key(sid, condition):
+    return f'{sid}:3:{condition}'
+
+
+def result_dir(root, host, task):
+    assert host in ('a800_0', 'a800_1')
+    return Path(root) / 'hosts' / host / 'run' / task['condition'] / 'edival' / task['id']
+
+
+def verify_inputs(folder, entry):
+    from PIL import Image
+    from .images import image_hash
+    from .protocol import derive_seed
+    folder = Path(folder)
+    for name, expected in entry['files'].items():
+        assert sha(folder / name) == expected, f'Input bytes changed: {folder/name}'
+    session, source = read(folder/'session.json'), read(folder/'turn_3.json')
+    assert session['session_id'] == entry['session_id']
+    assert len(session['instructions']) == 3 and source['turn'] == 3
+    assert source['instruction'] == session['instructions'][2]
+    assert session['instructions'] == entry['instructions']
+    previous = []
+    for i, name in enumerate(['turn_0_input.png', 'turn_1.png', 'turn_2.png', 'turn_3.png']):
+        with Image.open(folder/name) as im:
+            im.load(); digest = image_hash(im.convert('RGB'))
+        if i:
+            receipt = read(folder/f'turn_{i}.json')
+            assert receipt['input_hashes'] == previous
+            assert receipt['output_hash'] == digest
+            assert receipt['instruction'] == session['instructions'][i-1]
+            assert receipt['session_fingerprint'] == session['fingerprint']
+            assert receipt['backend']['seed'] == derive_seed(42, session['session_id'], 'noise', i)
+        previous.append(digest)
+    assert previous[:3] == entry['input_hashes'] == source['input_hashes']
+    assert previous[3] == entry['native_output_hash'] == source['output_hash']
+    assert source['backend']['seed'] == entry['seed']
+    return session, source
+
+
+def validate_metadata(meta, entry, objects):
+    import numpy as np
+    assert meta['session_id'] == entry['session_id'] and meta['turn'] == 3
+    assert meta['protocol'] == 'lance-history-chat-v1'
+    assert meta['image_hashes'] == entry['input_hashes'] and meta['seed'] == entry['seed']
+    audit = meta['cache_identity_audit']
+    assert audit['status'] == 'passed' and audit['layers'] == list(range(36))
+    for layer in range(36):
+        assert audit['checks'][f'target_query:layer{layer}'] == 30
+        assert audit['checks'][f'positive_query:layer{layer}'] >= 30
+        assert audit['checks'][f'positive_key:layer{layer}'] >= 30
+    ev = meta['intervention']; cfg = ev['config']
+    assert ev['status'] == 'passed' and ev['branch'] == 'positive'
+    assert cfg['objects'] == objects and cfg['alpha'] == 2 and cfg['query_chunk'] == 64
+    assert not cfg['recompute_noop']
+    assert all(cfg.get(k) is None for k in ['steps','layers','heads','layer_heads'])
+    assert ev['unselected_output_exact'] and ev['visited_positions'] == ev['selected_positions'] == 1080
+    assert ev['target_query_count'] == 1024
+    rows = ev['rows']
+    assert len(rows) == 1080
+    assert {(r['step'], r['layer']) for r in rows} == {(s,l) for s in range(1,31) for l in range(1,37)}
+    assert all(r['heads'] == list(range(1,17)) for r in rows)
+    stats = np.asarray([r['stats'] for r in rows], dtype=float)
+    assert stats.shape == (1080,16,4) and np.isfinite(stats).all()
+    assert stats[:,:,2:].min() >= 0 and stats[:,:,2:].max() <= 5e-6
+    assert stats[:,:,:2].min() >= 0 and stats[:,:,:2].max() <= 1+5e-6
+    assert np.all(stats[:,:,1]+2e-6 >= stats[:,:,0])
+    # Independent spans from actual positive trace, excluding image markers.
+    keys = set()
+    for obj in objects:
+        matches = [t for t in meta['positive_trace'] if
+                   (obj[0]=='T' and t.get('role') in ('history','current') and t.get('turn')==int(obj[1:])) or
+                   (obj[0]=='I' and t.get('kind') in ('vit','vae') and t.get('image_index')==int(obj[1:]))]
+        assert len(matches) == (1 if obj[0]=='T' else 2)
+        for trace in matches:
+            lo,hi = trace['tokens']
+            if trace['kind']=='vit':
+                assert trace['cache_identity_verified']; lo,hi=lo+1,hi-1
+            if trace['kind']=='vae':
+                assert trace['cache_identity_verified'] and trace['cache_order']=='text-markers-then-spatial'; lo+=2
+            keys.update(range(lo,hi))
+    assert sorted(keys) == ev['key_positions']
+    return dict(formula_error=float(stats[:,:,2].max()), normalization_error=float(stats[:,:,3].max()),
+                pre_mass=float(stats[:,:,0].mean()), post_mass=float(stats[:,:,1].mean()), head_positions=17280)
+
+
+def validate_result(folder, task, entry, objects, plan_hash=None):
+    from PIL import Image
+    from .images import image_hash
+    folder=Path(folder); receipt=read(folder/'turn_3.json')
+    assert receipt['key']==task['key'] and receipt['condition']==task['condition']
+    if plan_hash is not None: assert receipt['plan_sha256']==plan_hash
+    assert receipt['settings']['attention_format']=='target-token-region-stats-v2'
+    assert receipt['baseline_files']==entry['files']
+    assert receipt['instructions']==entry['instructions']
+    assert sha(folder/'turn_3.png')==receipt['png_sha256']
+    with Image.open(folder/'turn_3.png') as im:
+        im.load(); assert im.size == tuple(receipt['backend']['size'])
+        assert image_hash(im.convert('RGB'))==receipt['output_hash']
+    row=validate_metadata(receipt['backend'],entry,objects)
+    row.update(key=task['key'], png_sha256=sha(folder/'turn_3.png'), receipt_sha256=sha(folder/'turn_3.json'),
+               seconds=receipt['seconds'], origin=receipt['origin'])
+    return row
+
+
+class Queue:
+    """All transactions occur on coordinator's local disk, under BEGIN IMMEDIATE."""
+    def __init__(self, path):
+        self.path=str(path)
+    def connect(self):
+        db=sqlite3.connect(self.path, timeout=60)
+        db.row_factory=sqlite3.Row
+        return db
+    def initialize(self, plan, reused):
+        Path(self.path).parent.mkdir(parents=True,exist_ok=True)
+        with self.connect() as db:
+            db.execute('PRAGMA journal_mode=WAL')
+            db.execute('CREATE TABLE tasks (key TEXT PRIMARY KEY, sid TEXT, condition TEXT, state TEXT, owner TEXT, updated REAL, receipt TEXT)')
+            db.execute('CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, time REAL, kind TEXT, detail TEXT)')
+            for task in plan['tasks']:
+                origin=reused.get(task['key'])
+                db.execute('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(task['key'],task['id'],task['condition'],
+                    'done' if origin else 'pending','reuse' if origin else None,time.time(),json.dumps(origin) if origin else None))
+            self._event(db,'prepared',{'tasks':len(plan['tasks']),'reused':len(reused)})
+    def _event(self,db,kind,detail):
+        db.execute('INSERT INTO events(time,kind,detail) VALUES (?,?,?)',(time.time(),kind,json.dumps(detail)))
+    def claim(self,owner,previous=None):
+        assert owner in [f'{h}/gpu{g}' for h in ('a800_0','a800_1') for g in (0,1)]
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            assert not db.execute("SELECT 1 FROM tasks WHERE owner=? AND state='running'",(owner,)).fetchone(), 'Owner already has live task'
+            row=db.execute("SELECT * FROM tasks WHERE state='pending' ORDER BY CASE WHEN sid=? THEN 0 ELSE 1 END, CAST(sid AS INTEGER), key LIMIT 1",(previous or '',)).fetchone()
+            if not row:return None
+            db.execute("UPDATE tasks SET state='running',owner=?,updated=? WHERE key=? AND state='pending'",(owner,time.time(),row['key']))
+            self._event(db,'claimed',{'key':row['key'],'owner':owner})
+            return dict(key=row['key'],id=row['sid'],condition=row['condition'])
+    def commit(self,owner,key,receipt):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT * FROM tasks WHERE key=?',(key,)).fetchone()
+            assert row and row['owner']==owner and row['state'] in ('running','done')
+            if row['state']=='done':
+                assert json.loads(row['receipt'])==receipt
+                return
+            db.execute("UPDATE tasks SET state='done',receipt=?,updated=? WHERE key=?",(json.dumps(receipt),time.time(),key))
+            self._event(db,'committed',{'key':key,'owner':owner})
+            if not db.execute("SELECT 1 FROM tasks WHERE state!='done'").fetchone():self._event(db,'generation_complete',{'total':db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0]})
+    def fail(self,owner,key,error):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT * FROM tasks WHERE key=?',(key,)).fetchone()
+            assert row and row['owner']==owner and row['state']=='running'
+            db.execute("UPDATE tasks SET state='failed',updated=? WHERE key=?",(time.time(),key))
+            self._event(db,'error',{'key':key,'owner':owner,'error':error})
+    def event(self,kind,detail):
+        with self.connect() as db:self._event(db,kind,detail)
+    def status(self,after=0):
+        with self.connect() as db:
+            counts={r[0]:r[1] for r in db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')}
+            workers=[dict(r) for r in db.execute("SELECT owner,COUNT(*) AS done,MAX(updated) AS updated FROM tasks WHERE owner IS NOT NULL GROUP BY owner")]
+            running=[dict(r) for r in db.execute("SELECT key,owner,updated FROM tasks WHERE state='running'")]
+            events=[dict(r) for r in db.execute("SELECT * FROM events WHERE seq>? AND kind IN ('error','worker_exit','generation_complete','validation_complete') ORDER BY seq",(after,))]
+            seq=db.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]
+            return dict(counts=counts,workers=workers,running=running,events=events,cursor=seq,time=time.time())

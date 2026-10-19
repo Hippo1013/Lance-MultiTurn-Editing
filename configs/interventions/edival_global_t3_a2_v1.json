@@ -1,0 +1,12 @@
+{
+  "batch": "edival_global_t3_a2_v1",
+  "sessions": 572,
+  "turn": 3,
+  "alpha": 2,
+  "conditions": {"T1_a2":["T1"],"T2_a2":["T2"],"T1_T2_a2":["T1","T2"],"T3_a2":["T3"],"I0_a2":["I0"],"I1_a2":["I1"],"I2_a2":["I2"]},
+  "settings": {"steps":30,"timestep_shift":3.5,"cfg_text_scale":4.0,"cfg_img_scale":1.0,"cfg_interval":[0.4,1.0],"cfg_renorm_type":"global","cfg_renorm_min":0.0,"resolution":512,"seed":42,"cache_mode":"prefix","history_protocol":"lance-history-chat-v1","attention_format":"target-token-region-stats-v2"},
+  "steps":30,"layers":36,"heads":16,"tolerance":0.000005,
+  "reuse_sessions":["0","2"],
+  "cache_reuse": "disabled_until_pixel_and_identity_gate",
+  "native_baseline": "outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival"
+}

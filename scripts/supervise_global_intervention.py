@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Authenticated coordinator and two-worker local supervisor; no model polling."""
+import argparse
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from lance_mice.global_intervention import Queue, read, result_dir, sha, task_key, validate_result, write
+from run_global_intervention import Client
+
+
+def serve(args):
+    root=args.root; plan=read(root/'plan.json'); queue=Queue(root/'scheduler/queue.sqlite')
+    token=args.token_file.read_text().strip(); condition=threading.Condition()
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def reply(self,data,status=200):
+            payload=json.dumps(data).encode(); self.send_response(status); self.send_header('Content-Length',str(len(payload)))
+            self.end_headers(); self.wfile.write(payload)
+        def authorize(self):
+            if not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+token):
+                self.reply({'error':'unauthorized'},403); return False
+            return True
+        def do_GET(self):
+            if not self.authorize():return
+            route=urllib.parse.urlsplit(self.path); path=route.path
+            try:
+                if path in ('/status','/watch'):
+                    cursor=int(urllib.parse.parse_qs(route.query).get('after',['0'])[0])
+                    if path=='/watch':
+                        deadline=time.monotonic()+45
+                        with condition:
+                            while not queue.status(cursor)['events'] and time.monotonic()<deadline:
+                                condition.wait(timeout=max(0,deadline-time.monotonic()))
+                    self.reply(queue.status(cursor)); return
+                if path.startswith('/artifact/'):
+                    name=path.removeprefix('/artifact/')
+                    assert name in ['plan.json','baseline_manifest.json','runtime_manifest.json','reuse_manifest.json','runtime.tar']
+                    file=root/name
+                elif path.startswith('/input/'):
+                    _,_,sid,name=path.split('/')
+                    assert sid in plan['sessions'] and name in plan['sessions'][sid]['files']
+                    file=Path(plan['sessions'][sid]['folder'])/name
+                else:self.reply({'error':'unknown'},404); return
+                size=file.stat().st_size; self.send_response(200); self.send_header('Content-Length',str(size)); self.end_headers()
+                with file.open('rb') as f:
+                    while data:=f.read(1024*1024):self.wfile.write(data)
+            except (BrokenPipeError,ConnectionResetError):pass
+            except Exception as error:self.reply({'error':repr(error)},400)
+        def do_POST(self):
+            if not self.authorize():return
+            try:
+                n=int(self.headers['Content-Length']); assert 0<n<32*1024*1024
+                raw=self.rfile.read(n)
+                if self.path.startswith('/upload/'):
+                    _,_,cond,sid,name=self.path.split('/')
+                    assert cond in plan['config']['conditions'] and sid in plan['sessions'] and name in ('turn_3.png','turn_3.json')
+                    assert self.headers.get('X-Owner') in ('a800_1/gpu0','a800_1/gpu1')
+                    key=task_key(sid,cond)
+                    with queue.connect() as db:
+                        row=db.execute('SELECT state,owner FROM tasks WHERE key=?',(key,)).fetchone()
+                    assert row['owner']==self.headers['X-Owner'] and row['state'] in ('running','done')
+                    assert hashlib.sha256(raw).hexdigest()==self.headers['X-SHA256']
+                    task=dict(key=key,id=sid,condition=cond); dest=result_dir(root,'a800_1',task)/name
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    if dest.exists():assert dest.read_bytes()==raw
+                    else:
+                        # Serialized per unique key; publish only a complete verified file.
+                        temporary=dest.with_name(name+'.upload')
+                        with temporary.open('xb') as f:f.write(raw); f.flush(); os.fsync(f.fileno())
+                        os.link(temporary,dest); temporary.unlink()
+                    self.reply({'status':'stored'}); return
+                data=json.loads(raw)
+                if self.path=='/claim':value={'task':queue.claim(data['owner'],data.get('previous'))}
+                elif self.path=='/commit':
+                    task=next(t for t in plan['tasks'] if t['key']==data['key']); host=data['owner'].split('/')[0]
+                    checked=validate_result(result_dir(root,host,task),task,plan['sessions'][task['id']],
+                                             plan['config']['conditions'][task['condition']],sha(root/'plan.json'))
+                    assert checked==data['receipt']
+                    queue.commit(data['owner'],data['key'],checked); value={'status':'committed'}
+                elif self.path=='/fail':queue.fail(data['owner'],data['key'],data['error']); value={'status':'failed_recorded'}
+                elif self.path=='/event':
+                    assert data['kind'] in ('worker_exit','error','validation_complete')
+                    queue.event(data['kind'],data['detail']); value={'status':'recorded'}
+                else:self.reply({'error':'unknown'},404); return
+                with condition:condition.notify_all()
+                self.reply(value)
+            except Exception as error:
+                self.reply({'error':repr(error)},409)
+    server=ThreadingHTTPServer((args.bind,args.port),Handler); server.daemon_threads=True
+    write(root/'scheduler/coordinator.json',dict(pid=os.getpid(),hostname=socket.gethostname(),bind=args.bind,port=args.port,time=time.time()))
+    print(json.dumps(dict(event='coordinator_ready',pid=os.getpid(),bind=args.bind,port=args.port)),flush=True)
+    server.serve_forever()
+
+
+def run(command):return subprocess.check_output(command,text=True).strip()
+
+
+def restore_burn(host,gpu,worker_pgid):
+    # Descendants must have exited too, including vLLM's model process.
+    processes=run(['ps','-eo','pgid=,stat=,args=']).splitlines()
+    alive=[line for line in processes if line.split() and line.split()[0]==str(worker_pgid) and not line.split()[1].startswith('Z')]
+    if alive:raise RuntimeError(f'Worker process group still live: {alive}')
+    gpu_uuid=run(['nvidia-smi','-i',str(gpu),'--query-gpu=uuid','--format=csv,noheader'])
+    apps=run(['nvidia-smi','--query-compute-apps=gpu_uuid,pid,process_name','--format=csv,noheader'])
+    if any(line.startswith(gpu_uuid+',') for line in apps.splitlines()):raise RuntimeError('GPU still has compute processes; burn not started')
+    pane=f'{gpu}:0.0'
+    current=run(['tmux','display-message','-p','-t',pane,'#{pane_current_command}'])
+    assert current in ('bash','zsh'),current
+    script='/media/damoxing/tangzecong/llamafactory_burn.sh' if host=='a800_0' else '/home/chs/tools/gpu-burn/llamafactory_burn.sh'
+    command=f'cd /media/damoxing/tangzecong && BURN_STEPS=2000 BURN_BATCH=8 BURN_CUTOFF_LEN=4096 BURN_IMAGE_PIXELS=1572864 BURN_LORA_RANK=128 bash {script} {gpu}'
+    subprocess.run(['tmux','send-keys','-t',pane,command,'C-m'],check=True)
+    return dict(status='started',gpu=gpu,script=script,time=time.time(),compute_apps_before=apps)
+
+
+def supervise(args):
+    root=args.root; runtime=Path(__file__).resolve().parents[1]; base=root/'hosts'/args.host
+    (base/'logs').mkdir(parents=True,exist_ok=True)
+    c=Client(args.url,args.token_file.read_text().strip())
+    children={}; resources={}; errors=[]
+    write(base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time()))
+    try:
+        for gpu in (0,1):
+            env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
+                     OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
+            log=(base/'logs'/f'gpu{gpu}.log').open('x')
+            command=[sys.executable,str(runtime/'scripts/run_global_intervention.py'),'worker','--root',str(root),
+                     '--host',args.host,'--gpu',str(gpu),'--url',args.url,'--token-file',str(args.token_file)]
+            p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+            children[gpu]=(p,log)
+        while children:
+            for gpu,(p,log) in list(children.items()):
+                code=p.poll()
+                if code is None:continue
+                log.close(); detail=dict(host=args.host,gpu=gpu,pid=p.pid,exit_code=code,time=time.time())
+                c.retry('/event',dict(kind='worker_exit',detail=detail))
+                if code:errors.append(detail)
+                time.sleep(5)
+                try:resources[str(gpu)]=restore_burn(args.host,gpu,p.pid)
+                except Exception as error:
+                    resources[str(gpu)]=dict(status='blocked',error=repr(error)); errors.append(resources[str(gpu)])
+                    c.retry('/event',dict(kind='error',detail=dict(host=args.host,gpu=gpu,error=repr(error))))
+                del children[gpu]
+            time.sleep(2)
+    finally:
+        write(base/'completion.json',dict(status='failed' if errors else 'generation_workers_exited',errors=errors,
+              burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.'))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['serve','supervise'])
+    parser.add_argument('--root',type=Path,required=True)
+    parser.add_argument('--token-file',type=Path,required=True)
+    parser.add_argument('--host',choices=['a800_0','a800_1'])
+    parser.add_argument('--url',default='http://172.17.217.107:18879')
+    parser.add_argument('--bind',default='172.17.217.107'); parser.add_argument('--port',type=int,default=18879)
+    args=parser.parse_args(); globals()[args.action](args)
