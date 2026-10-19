@@ -6,6 +6,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import socket
@@ -14,7 +15,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from lance_mice.global_intervention import Queue, read, result_dir, sha, task_key, validate_result, write, valid_owner
+from lance_mice.global_intervention import Queue, read, result_dir, sha, task_key, validate_result, validate_metadata, write, valid_owner
 from run_global_intervention import Client
 
 
@@ -61,6 +62,28 @@ def serve(args):
             try:
                 n=int(self.headers['Content-Length']); assert 0<n<32*1024*1024
                 raw=self.rfile.read(n)
+                if self.path.startswith('/upload_batch/'):
+                    _,_,attempt,wave=self.path.split('/')
+                    assert re.fullmatch(r'r[0-9]+b[0-9]+[a-z]?',attempt)
+                    assert re.fullmatch(r'gpu[01]_b[0-9]{5}',wave)
+                    owner=self.headers.get('X-Owner');assert valid_owner(owner) and owner.startswith('a800_1/')
+                    assert wave.startswith(owner.split('/')[1]+'_')
+                    assert hashlib.sha256(raw).hexdigest()==self.headers['X-SHA256']
+                    batch=json.loads(raw);keys=self.headers['X-Keys'].split(',')
+                    assert len(keys)==len(set(keys))==len(batch['records'])==batch['batch_size']
+                    assert batch['batch_size'] in (1,2,4,8,12)
+                    for key,record in zip(keys,batch['records'],strict=True):
+                        with queue.connect() as db:row=db.execute('SELECT * FROM tasks WHERE key=?',(key,)).fetchone()
+                        assert row and row['owner']==owner and row['state'] in ('running','done')
+                        validate_metadata(record['backend'],plan['sessions'][row['sid']],plan['config']['conditions'][row['condition']])
+                    dest=root/'hosts/a800_1/attempts'/attempt/'batches'/wave/'batch.receipt.json'
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    if dest.exists():assert dest.read_bytes()==raw
+                    else:
+                        temporary=dest.with_name(dest.name+'.upload')
+                        with temporary.open('xb') as f:f.write(raw);f.flush();os.fsync(f.fileno())
+                        os.link(temporary,dest);temporary.unlink()
+                    self.reply({'status':'stored'});return
                 if self.path.startswith('/upload/'):
                     _,_,cond,sid,name=self.path.split('/')
                     assert cond in plan['config']['conditions'] and sid in plan['sessions'] and name in ('turn_3.png','turn_3.json')
@@ -81,6 +104,7 @@ def serve(args):
                     self.reply({'status':'stored'}); return
                 data=json.loads(raw)
                 if self.path=='/claim':value={'task':None if (root/'scheduler/paused.json').exists() else queue.claim(data['owner'],data.get('previous'))}
+                elif self.path=='/claim_batch':value={'tasks':[] if (root/'scheduler/paused.json').exists() else queue.claim_batch(data['owner'],data['size'],data.get('previous'))}
                 elif self.path=='/commit':
                     task=next(t for t in plan['tasks'] if t['key']==data['key']); host=data['owner'].split('/')[0]
                     checked=validate_result(result_dir(root,host,task),task,plan['sessions'][task['id']],
@@ -129,7 +153,7 @@ def supervise(args):
     (attempt_base/'logs').mkdir(parents=True,exist_ok=False)
     c=Client(args.url,args.token_file.read_text().strip())
     children={}; exited={}; resources={}; errors=[]
-    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time(),workers_per_gpu=args.workers_per_gpu))
+    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time(),workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size))
     try:
         for gpu in (0,1):
             for slot in range(args.workers_per_gpu):
@@ -137,8 +161,10 @@ def supervise(args):
                          OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
                 name=f'gpu{gpu}_slot{slot}'
                 log=(attempt_base/'logs'/f'{name}.log').open('x')
-                command=[sys.executable,str(runtime/'scripts/run_global_intervention.py'),'worker','--root',str(root),
+                worker_script='run_global_intervention.py' if args.batch_size==1 else 'run_packed_global_intervention.py'
+                command=[sys.executable,str(runtime/'scripts'/worker_script),'worker','--root',str(root),
                          '--host',args.host,'--gpu',str(gpu),'--slot',str(slot),'--url',args.url,'--token-file',str(args.token_file)]
+                if args.batch_size!=1:command+=['--batch-size',str(args.batch_size)]
                 p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                 children[(gpu,slot)]=(p,log)
         while children:
@@ -163,7 +189,7 @@ def supervise(args):
             time.sleep(2)
     finally:
         result=dict(status='failed' if errors else 'generation_workers_exited',errors=errors,attempt=attempt,
-              workers_per_gpu=args.workers_per_gpu,burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
+              workers_per_gpu=args.workers_per_gpu,batch_size=args.batch_size,burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
         write(attempt_base/'completion.json',result)
         write(base/'completion.json',result,replace=True)
 
@@ -175,6 +201,9 @@ if __name__=='__main__':
     parser.add_argument('--token-file',type=Path,required=True)
     parser.add_argument('--host',choices=['a800_0','a800_1'])
     parser.add_argument('--workers-per-gpu',type=int,choices=[1,2,4],default=1)
+    parser.add_argument('--batch-size',type=int,choices=[1,2,4,8,12],default=1)
     parser.add_argument('--url',default='http://172.17.217.107:18879')
     parser.add_argument('--bind',default='172.17.217.107'); parser.add_argument('--port',type=int,default=18879)
-    args=parser.parse_args(); globals()[args.action](args)
+    args=parser.parse_args()
+    if args.batch_size>1 and args.workers_per_gpu!=1:parser.error('Packed batching requires one model worker per physical GPU')
+    globals()[args.action](args)

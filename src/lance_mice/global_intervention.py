@@ -138,6 +138,9 @@ def validate_metadata(meta, entry, objects):
                 assert trace['cache_identity_verified'] and trace['cache_order']=='text-markers-then-spatial'; lo+=2
             keys.update(range(lo,hi))
     assert sorted(keys) == ev['key_positions']
+    if 'batch_execution' in meta:
+        from .batch_contract import validate_execution
+        validate_execution(meta,entry)
     return dict(formula_error=float(stats[:,:,2].max()), normalization_error=float(stats[:,:,3].max()),
                 pre_mass=float(stats[:,:,0].mean()), post_mass=float(stats[:,:,1].mean()), head_positions=17280)
 
@@ -157,6 +160,22 @@ def validate_result(folder, task, entry, objects, plan_hash=None):
         assert image_hash(im.convert('RGB'))==receipt['output_hash']
     if receipt['origin']['kind']=='first_generation':
         assert runtime_identity(Path(folder).parents[5],receipt['origin']['runtime']) == receipt['runtime_manifest_sha256']
+    if 'batch_receipt' in receipt['origin']:
+        from .protocol import digest
+        origin=receipt['origin'];root=Path(folder).parents[5]
+        relative=Path(origin['batch_receipt'])
+        assert not relative.is_absolute() and '..' not in relative.parts
+        assert relative.parts[:3]==('hosts',origin['host'],'attempts')
+        source=root/relative;assert sha(source)==origin['batch_receipt_sha256']
+        batch=read(source);i=origin['batch_index'];assert 0<=i<batch['batch_size']
+        record=batch['records'][i]
+        meta=dict(receipt['backend']);execution=meta.pop('batch_execution')
+        assert execution['index']==i and execution['batch_size']==batch['batch_size']
+        assert execution['requests'][i]['key']==task['key']
+        assert execution['one_model_per_gpu'] and digest(execution)==origin['batch_execution_sha256']
+        assert record['backend']==meta and record['output_hash']==receipt['output_hash']
+        policy=root/'scheduler/batch_pixel_error_user_acceptance_20261019.json'
+        assert read(policy)['status']=='user_accepted' and sha(policy)==origin['batch_policy_sha256']
     row=validate_metadata(receipt['backend'],entry,objects)
     row.update(key=task['key'], png_sha256=sha(folder/'turn_3.png'), receipt_sha256=sha(folder/'turn_3.json'),
                seconds=receipt['seconds'], origin=receipt['origin'])
@@ -194,6 +213,20 @@ class Queue:
             db.execute("UPDATE tasks SET state='running',owner=?,updated=? WHERE key=? AND state='pending'",(owner,time.time(),row['key']))
             self._event(db,'claimed',{'key':row['key'],'owner':owner})
             return dict(key=row['key'],id=row['sid'],condition=row['condition'])
+    def claim_batch(self,owner,size,previous=None):
+        """Reserve one bounded wave atomically; each result still commits alone."""
+        assert valid_owner(owner)
+        assert type(size) is int and size in (1,2,4,8,12)
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            assert not db.execute("SELECT 1 FROM tasks WHERE owner=? AND state='running'",(owner,)).fetchone(), 'Owner already has live tasks'
+            rows=db.execute("SELECT * FROM tasks WHERE state='pending' ORDER BY CASE WHEN sid=? THEN 0 ELSE 1 END, CAST(sid AS INTEGER), key LIMIT ?",(previous or '',size)).fetchall()
+            now=time.time()
+            for row in rows:
+                db.execute("UPDATE tasks SET state='running',owner=?,updated=? WHERE key=? AND state='pending'",(owner,now,row['key']))
+            tasks=[dict(key=r['key'],id=r['sid'],condition=r['condition']) for r in rows]
+            if tasks:self._event(db,'batch_claimed',dict(owner=owner,requested_size=size,tasks=tasks))
+            return tasks
     def commit(self,owner,key,receipt):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')

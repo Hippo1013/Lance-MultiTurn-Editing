@@ -1,6 +1,6 @@
 # Third-party code
 
-`src/lance_mice/omni_pipeline.py` adapts the segmented prefill, ViT cache update,
+`src/lance_mice/omni_pipeline.py` and `src/lance_mice/packed_pipeline.py` adapt the segmented prefill, ViT cache update,
 and denoising calls from the following Apache-2.0 sources:
 
 - vLLM-Omni, copyright contributors to the vLLM-Omni project, commit
