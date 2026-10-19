@@ -156,6 +156,8 @@ def worker(args):
     c=client(args); root=args.root; plan=read(root/'plan.json'); config=plan['config']; owner=f'{args.host}/gpu{args.gpu}'
     runtime=Path(__file__).resolve().parents[1]
     runtime_hash=runtime_identity(root,runtime)
+    recovery_path=root/'scheduler/recovery_20261019_r2.json'
+    recovery=read(recovery_path) if recovery_path.exists() else dict(retry_keys=[])
     assert c.request('/artifact/plan.json',raw=True)==(root/'plan.json').read_bytes()
     backend=None; task=None; completed=0; prior=None; session_cache={}; load_start=time.time()
     progress=root/'hosts'/args.host/'progress'/f'gpu{args.gpu}.json'
@@ -185,7 +187,8 @@ def worker(args):
             io_start=time.time(); image.save(dest/'turn_3.png')
             receipt=dict(key=task['key'],condition=task['condition'],settings=config['settings'],instructions=entry['instructions'],baseline_files=entry['files'],
                  plan_sha256=sha(root/'plan.json'),backend=meta,output_hash=image_hash(image),png_sha256=sha(dest/'turn_3.png'),seconds=seconds,
-                 runtime_manifest_sha256=runtime_hash,load_seconds=load_seconds,created=time.time(),origin=dict(kind='first_generation',host=args.host,owner=owner,pid=os.getpid(),runtime=str(runtime)))
+                 runtime_manifest_sha256=runtime_hash,load_seconds=load_seconds,created=time.time(),origin=dict(kind='first_generation',host=args.host,owner=owner,pid=os.getpid(),runtime=str(runtime),
+                     technical_retry=task['key'] in recovery['retry_keys'], recovery_sha256=sha(recovery_path) if task['key'] in recovery['retry_keys'] else None))
             write(dest/'turn_3.json',receipt)
             row=validate_result(dest,task,entry,config['conditions'][task['condition']],sha(root/'plan.json'))
             if args.host=='a800_1':
