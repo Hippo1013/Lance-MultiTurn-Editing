@@ -153,14 +153,14 @@ def worker(args):
     from lance_mice.settings import Settings
     from lance_mice.images import image_hash
     import torch
-    c=client(args); root=args.root; plan=read(root/'plan.json'); config=plan['config']; owner=f'{args.host}/gpu{args.gpu}'
+    c=client(args); root=args.root; plan=read(root/'plan.json'); config=plan['config']; owner=f'{args.host}/gpu{args.gpu}'+(f'/slot{args.slot}' if args.slot is not None else '')
     runtime=Path(__file__).resolve().parents[1]
     runtime_hash=runtime_identity(root,runtime)
     recovery_path=root/'scheduler/recovery_20261019_r2.json'
     recovery=read(recovery_path) if recovery_path.exists() else dict(retry_keys=[])
     assert c.request('/artifact/plan.json',raw=True)==(root/'plan.json').read_bytes()
     backend=None; task=None; completed=0; prior=None; session_cache={}; load_start=time.time()
-    progress=root/'hosts'/args.host/'progress'/f'gpu{args.gpu}.json'
+    progress=root/'hosts'/args.host/'progress'/(f'gpu{args.gpu}_slot{args.slot}.json' if args.slot is not None else f'gpu{args.gpu}.json')
     def update(state,**kw):
         write(progress,dict(state=state,pid=os.getpid(),host=socket.gethostname(),owner=owner,completed=completed,
                             time=time.time(),task=task,**kw),replace=True)
@@ -223,6 +223,7 @@ if __name__=='__main__':
     parser.add_argument('--token-file',type=Path)
     parser.add_argument('--host',choices=['a800_0','a800_1'])
     parser.add_argument('--gpu',type=int,choices=[0,1])
+    parser.add_argument('--slot',type=int,choices=range(4))
     args=parser.parse_args()
     if args.action=='environment':print(json.dumps(environment()))
     else:globals()[args.action](args)

@@ -61,3 +61,17 @@ class MetadataBoundaryTests(unittest.TestCase):
         self.assertEqual(live,disk)
         bad=copy.deepcopy(meta);bad['intervention']['config']['alpha']=3
         with self.assertRaises(AssertionError):validate_metadata(bad,entry,['T1'])
+
+class ParallelQueueTests(unittest.TestCase):
+    def test_sixteen_owners_claim_distinct_tasks(self):
+        from lance_mice.global_intervention import valid_owner
+        with tempfile.TemporaryDirectory() as tmp:
+            q=Queue(Path(tmp)/'q.sqlite')
+            tasks=[dict(key=f'{i}:3:I0_a2',id=str(i),condition='I0_a2') for i in range(20)]
+            q.initialize(dict(tasks=tasks),{})
+            owners=[f'{h}/gpu{g}/slot{s}' for h in ('a800_0','a800_1') for g in (0,1) for s in range(4)]
+            with concurrent.futures.ThreadPoolExecutor(16) as pool:rows=list(pool.map(q.claim,owners))
+            self.assertEqual(len({r['key'] for r in rows}),16)
+            self.assertTrue(all(valid_owner(o) for o in owners))
+            for bad in ['a800_1/gpu0/slot4','a800_2/gpu0/slot0','a800_0/gpu2/slot0']:
+                self.assertFalse(valid_owner(bad))

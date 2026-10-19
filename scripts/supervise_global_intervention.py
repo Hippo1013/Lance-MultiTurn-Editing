@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from lance_mice.global_intervention import Queue, read, result_dir, sha, task_key, validate_result, write
+from lance_mice.global_intervention import Queue, read, result_dir, sha, task_key, validate_result, write, valid_owner
 from run_global_intervention import Client
 
 
@@ -64,7 +64,7 @@ def serve(args):
                 if self.path.startswith('/upload/'):
                     _,_,cond,sid,name=self.path.split('/')
                     assert cond in plan['config']['conditions'] and sid in plan['sessions'] and name in ('turn_3.png','turn_3.json')
-                    assert self.headers.get('X-Owner') in ('a800_1/gpu0','a800_1/gpu1')
+                    assert valid_owner(self.headers.get('X-Owner')) and self.headers['X-Owner'].startswith('a800_1/')
                     key=task_key(sid,cond)
                     with queue.connect() as db:
                         row=db.execute('SELECT state,owner FROM tasks WHERE key=?',(key,)).fetchone()
@@ -80,7 +80,7 @@ def serve(args):
                         os.link(temporary,dest); temporary.unlink()
                     self.reply({'status':'stored'}); return
                 data=json.loads(raw)
-                if self.path=='/claim':value={'task':queue.claim(data['owner'],data.get('previous'))}
+                if self.path=='/claim':value={'task':None if (root/'scheduler/paused.json').exists() else queue.claim(data['owner'],data.get('previous'))}
                 elif self.path=='/commit':
                     task=next(t for t in plan['tasks'] if t['key']==data['key']); host=data['owner'].split('/')[0]
                     checked=validate_result(result_dir(root,host,task),task,plan['sessions'][task['id']],
@@ -97,7 +97,7 @@ def serve(args):
             except Exception as error:
                 self.reply({'error':repr(error)},409)
     server=ThreadingHTTPServer((args.bind,args.port),Handler); server.daemon_threads=True
-    write(root/'scheduler/coordinator.json',dict(pid=os.getpid(),hostname=socket.gethostname(),bind=args.bind,port=args.port,time=time.time()))
+    write(root/'scheduler/coordinator.json',dict(pid=os.getpid(),hostname=socket.gethostname(),bind=args.bind,port=args.port,time=time.time(),runtime=str(Path(__file__).resolve().parents[1])),replace=True)
     print(json.dumps(dict(event='coordinator_ready',pid=os.getpid(),bind=args.bind,port=args.port)),flush=True)
     server.serve_forever()
 
@@ -128,34 +128,42 @@ def supervise(args):
     attempt_base=base/'attempts'/attempt
     (attempt_base/'logs').mkdir(parents=True,exist_ok=False)
     c=Client(args.url,args.token_file.read_text().strip())
-    children={}; resources={}; errors=[]
-    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time()))
+    children={}; exited={}; resources={}; errors=[]
+    write(attempt_base/'supervisor.json',dict(pid=os.getpid(),hostname=socket.gethostname(),time=time.time(),workers_per_gpu=args.workers_per_gpu))
     try:
         for gpu in (0,1):
-            env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
-                     OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
-            log=(attempt_base/'logs'/f'gpu{gpu}.log').open('x')
-            command=[sys.executable,str(runtime/'scripts/run_global_intervention.py'),'worker','--root',str(root),
-                     '--host',args.host,'--gpu',str(gpu),'--url',args.url,'--token-file',str(args.token_file)]
-            p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
-            children[gpu]=(p,log)
+            for slot in range(args.workers_per_gpu):
+                env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu),LANCE_AUDIT_ALL_LAYERS='1',PYTHONPATH=str(runtime/'src'),
+                         OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
+                name=f'gpu{gpu}_slot{slot}'
+                log=(attempt_base/'logs'/f'{name}.log').open('x')
+                command=[sys.executable,str(runtime/'scripts/run_global_intervention.py'),'worker','--root',str(root),
+                         '--host',args.host,'--gpu',str(gpu),'--slot',str(slot),'--url',args.url,'--token-file',str(args.token_file)]
+                p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                children[(gpu,slot)]=(p,log)
         while children:
-            for gpu,(p,log) in list(children.items()):
+            for (gpu,slot),(p,log) in list(children.items()):
                 code=p.poll()
                 if code is None:continue
-                log.close(); detail=dict(host=args.host,gpu=gpu,pid=p.pid,exit_code=code,time=time.time())
+                log.close(); detail=dict(host=args.host,gpu=gpu,slot=slot,pid=p.pid,exit_code=code,time=time.time())
                 c.retry('/event',dict(kind='worker_exit',detail=detail))
                 if code:errors.append(detail)
+                exited[(gpu,slot)]=p.pid; del children[(gpu,slot)]
+                if any(key[0]==gpu for key in children):continue
                 time.sleep(5)
-                try:resources[str(gpu)]=restore_burn(args.host,gpu,p.pid)
+                try:
+                    # Every slot is terminal before the physical GPU is restored.
+                    processes=run(['ps','-eo','pgid=,stat=,args=']).splitlines()
+                    groups={str(pid) for key,pid in exited.items() if key[0]==gpu}
+                    assert not any(line.split() and line.split()[0] in groups and not line.split()[1].startswith('Z') for line in processes)
+                    resources[str(gpu)]=restore_burn(args.host,gpu,p.pid)
                 except Exception as error:
                     resources[str(gpu)]=dict(status='blocked',error=repr(error)); errors.append(resources[str(gpu)])
                     c.retry('/event',dict(kind='error',detail=dict(host=args.host,gpu=gpu,error=repr(error))))
-                del children[gpu]
             time.sleep(2)
     finally:
         result=dict(status='failed' if errors else 'generation_workers_exited',errors=errors,attempt=attempt,
-              burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
+              workers_per_gpu=args.workers_per_gpu,burn=resources,time=time.time(),note='Full engineering validation and observed burn loading required for final receipt.')
         write(attempt_base/'completion.json',result)
         write(base/'completion.json',result,replace=True)
 
@@ -166,6 +174,7 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--token-file',type=Path,required=True)
     parser.add_argument('--host',choices=['a800_0','a800_1'])
+    parser.add_argument('--workers-per-gpu',type=int,choices=[1,4],default=1)
     parser.add_argument('--url',default='http://172.17.217.107:18879')
     parser.add_argument('--bind',default='172.17.217.107'); parser.add_argument('--port',type=int,default=18879)
     args=parser.parse_args(); globals()[args.action](args)

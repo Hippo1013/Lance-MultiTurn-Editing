@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import time
@@ -50,6 +51,10 @@ def runtime_identity(root, runtime):
     for rel, expected in manifest['files'].items():
         assert sha(runtime/rel) == expected, rel
     return sha(manifest_path)
+
+
+def valid_owner(owner):
+    return isinstance(owner,str) and re.fullmatch(r'a800_[01]/gpu[01](?:/slot[0-3])?',owner) is not None
 
 
 def task_key(sid, condition):
@@ -180,7 +185,7 @@ class Queue:
     def _event(self,db,kind,detail):
         db.execute('INSERT INTO events(time,kind,detail) VALUES (?,?,?)',(time.time(),kind,json.dumps(detail)))
     def claim(self,owner,previous=None):
-        assert owner in [f'{h}/gpu{g}' for h in ('a800_0','a800_1') for g in (0,1)]
+        assert valid_owner(owner)
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             assert not db.execute("SELECT 1 FROM tasks WHERE owner=? AND state='running'",(owner,)).fetchone(), 'Owner already has live task'
