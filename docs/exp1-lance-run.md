@@ -4,9 +4,9 @@
 
 ## 范围
 
-- **数据**：200 会话、694 轮，使用 A100 清单 `selected-max5turns-omni50.json`（SHA-256 `4a67a97e…`）。
-- **本批 7 组**：`L-base`、`L-vit-a1.2/1.5/2`、`L-both-a1.2/1.5/2`，共 4,858 张图。仅 VAE 三组已实现，本批不跑；以后用同一入口另建运行目录。
-- **机器**：A100 GPU0–6，共 7 个 worker，每卡一个 Lance 实例。GPU7 留给 BAGEL。
+- **数据**：正式预实验使用 A100 的 `first-half-100.json`，四个来源各 25 个会话，共 346 轮。父清单 `selected-max5turns-omni50.json` 为 200 会话、694 轮。
+- **本批 7 组**：`L-base`、`L-vit-a1.2/1.5/2`、`L-both-a1.2/1.5/2`，共 2,422 张图。仅 VAE 三组已实现，以后用同一入口另建运行目录。
+- **机器**：基线组继承已有结果。A100 GPU1–6 各续跑一个增强组，GPU7 留给 BAGEL。
 - **本批不评分**。
 
 ## 协议
@@ -29,7 +29,7 @@
   - 429、5xx、断线时等待后重发；
   - 截断时重新请求；
   - 无效回答先尝试只补末尾括号，仍无效就纠错重问；纠错 3 次后发新请求，新请求最多 3 次，之后暂停该单元。
-  - 全部尝试都留档。按输入身份复用回答，所以 200 个首轮回答跨组共用。store 与模型无关，BAGEL 以后可以直接复用。
+  - 全部尝试都留档。按输入身份复用回答，同一会话的首轮回答跨组共用。store 与模型无关，BAGEL 以后可以直接复用。
 - **注意力增强**：沿用 exp0 的定义，作用于正条件分支、当前生成图的全部空间 query、全部层/head/步，对选中 key 的 logit 加 ln α，再在全部 key 上 softmax。
   - 选中的 key：所选历史指令的整句 token，加上框经实际 ViT/VAE 变换映射到的 patch。仅 ViT 组只取 ViT，ViT＋VAE 组两者都取。
   - **实现**：exp0 用 FP32 分块重算，单个层-步约 0.08 秒。这里改为一次 BF16 cuDNN SDPA 加 key bias，约 0.0025 秒，误差与原生 BF16 注意力相同。
@@ -54,17 +54,23 @@
 ```bash
 cd /home/chs/umm_image_edit/exp1/Lance-MultiTurn-Editing
 PY=/home/chs/umm_image_edit/envs/quality-judge/bin/python
-RUN=/home/chs/umm_image_edit/outputs/exp1_lance_20261130_v1
+OLD=/home/chs/umm_image_edit/outputs/exp1_lance_20261130_v1
+RUN=/home/chs/umm_image_edit/outputs/exp1_lance_20261130_first_half100_v1
+SUBSET=/home/chs/umm_image_edit/outputs/benchmark_selection_20261129/first-half-100.json
 
-$PY -B scripts/exp1_lance.py prefetch --output $RUN   # 可选：先取 200 个首轮回答，同时检查 API
-$PY -B scripts/exp1_lance.py launch --output $RUN     # tmux 会话 exp1lance-<运行名>，每卡一个窗口
+# 确认父运行的 worker 已退出，再建立正式子集目录。
+$PY -B scripts/exp1_lance.py prepare --output "$RUN" --subset "$SUBSET" \
+  --subset-sha256 df1069e4d22864e1dae4f2bc5f3f6c69e4f42a2c18c4533437d7d8907fb6d8e5 --reuse-from "$OLD"
+$PY -B scripts/exp1_lance.py launch --output "$RUN" --workers 1 2 3 4 5 6 \
+  --vlm-concurrency 4 --vlm-request-interval 5
 $PY -B scripts/exp1_lance.py status --output $RUN [--by-source]
 $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 ```
 
 - **运行目录**：`$RUN` 已由 `prepare` 建好，`plan.json` 绑定组别、会话、分片、GPU UUID、源码哈希、模型和选择器配置。
   - 只有改组别、会话或机器时才需要重新 `prepare`，而且必须换一个新目录。
-  - 分片按轮数做确定性均衡。7 组轮数相同，结果恰好每卡一组、各 694 轮：GPU0 跑 `L-base`，GPU1–3 跑 `L-both-a1.2/1.5/2`，GPU4–6 跑 `L-vit-a1.2/1.5/2`。基线组不调 VLM、每轮更快，会先跑完。
+  - `--subset` 校验子集哈希、父清单身份、会话 ID 与轮次。配合 `--reuse-from` 时，原样复制范围内已落盘的连续轮次及其历史证据，保留原 `plan_fingerprint`。新计划记录父目录、父指纹和逐会话继承轮数。续跑与验收按对应轮次核对父或子计划身份。
+  - 分片按轮数做确定性均衡。7 组各 346 轮。GPU0 对应 `L-base`，其结果已继承。GPU1–3 跑 `L-both-a1.2/1.5/2`，GPU4–6 跑 `L-vit-a1.2/1.5/2`。
 - **API 密钥**：A100 上的 `/home/chs/.config/siliconflow/api_key`，属主 `chs`，权限 0600。worker 启动时读取，不写进日志。
 - **`launch` 选项**：
   - `--workers 0 3`：只启动指定 worker；
@@ -107,7 +113,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 
 ## 验收标准
 
-1. **覆盖与一致性**：`validate` 输出 `status=passed`，即 4,858 轮全部到齐，每轮都通过以下核对：
+1. **覆盖与一致性**：`validate` 输出 `status=passed`，即 100 样本的 2,422 轮全部到齐，每轮都通过以下核对：
    - 历史哈希链、种子；
    - system 和全文顺序（正分支含当前指令，CFG 参考分支不含）；
    - 组别配置；
@@ -143,4 +149,4 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
   - 有一轮判为需要历史，选中原图 I0 和最新图 I2。
 - **生成**：每轮 9–12.5 秒；增强证据全部通过。
 
-正式运行目录 `exp1_lance_20261130_v1` 按 GPU0–6 prepare，plan 中记录对应提交。原先按 GPU0–5 建的计划从未启动，已删除重建。
+原 200 样本运行 `exp1_lance_20261130_v1` 按 GPU0–6 prepare。切换到正式子集后，原目录保留全部已生成的结果、日志和原计划。后续进度及验收以本页运行入口的子集目录为准。

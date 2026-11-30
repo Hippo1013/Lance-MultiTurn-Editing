@@ -32,6 +32,9 @@ def main():
     p.add_argument("--vlm-store", type=Path, default=runner.VLM_STORE)
     p.add_argument("--api-key-file", type=Path, default=runner.API_KEY_FILE)
     p.add_argument("--sessions", nargs="*", help="smoke tests only: subset of session IDs")
+    p.add_argument("--subset", type=Path, help="formal subset file with parent manifest identity and session IDs")
+    p.add_argument("--subset-sha256", help="expected SHA-256 of the subset file")
+    p.add_argument("--reuse-from", type=Path, help="stopped parent run supplying saved results for the subset")
     p.add_argument("--max-turns", type=int, help="smoke tests only: cap turns per session")
     for name in ("launch", "run", "prefetch"):
         q = commands[name]
@@ -52,6 +55,12 @@ def main():
     if not math.isfinite(interval) or interval < 0:
         parser.error("--vlm-request-interval must be finite and nonnegative")
     if args.command == "prepare":
+        if bool(args.subset) != bool(args.subset_sha256):
+            parser.error("--subset and --subset-sha256 must be used together")
+        if args.subset and (args.sessions is not None or args.max_turns is not None):
+            parser.error("--subset cannot be combined with smoke-test filters")
+        if args.reuse_from and not args.subset:
+            parser.error("--reuse-from requires a formal --subset")
         runner.prepare(args)
     elif args.command == "launch":
         runner.launch(args)

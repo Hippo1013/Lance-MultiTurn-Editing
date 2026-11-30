@@ -15,6 +15,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import shutil
 import socket
 import statistics
 import subprocess
@@ -22,6 +23,7 @@ import sys
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
 
@@ -132,12 +134,91 @@ def plan_digest(plan):
     return digest({k: v for k, v in plan.items() if k != "fingerprint"})
 
 
+def load_subset(path, expected_sha256, manifest, sessions):
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected_sha256, "Subset file changed")
+    subset = json.loads(raw)
+    require(subset["schema"] == "exp1-first-half-subset/v1"
+            and subset["parent_manifest"] == {"filename": manifest.name, "sha256": MANIFEST_SHA256},
+            "Subset parent manifest does not match")
+    ids = set(subset["session_ids"])
+    selected = [s for s in sessions if s["session_id"] in ids]
+    turns = collections.Counter()
+    for session in selected:
+        turns[session["dataset"]] += len(session["instructions"])
+    require(len(ids) == len(subset["session_ids"]) == len(selected) == subset["sessions"] == 100
+            and collections.Counter(s["dataset"] for s in selected) == dict.fromkeys(turns, 25)
+            and turns == subset["turns_by_source"] and sum(turns.values()) == subset["turns"] == 346,
+            "Expected 100 unique subset sessions, 25 per source, and 346 turns")
+    return selected
+
+
+def result_fingerprint(plan, group, sid, turn):
+    parent = plan.get("inherited", {})
+    if turn <= parent.get("turns", {}).get(group, {}).get(sid, 0):
+        return parent["plan_fingerprint"]
+    return plan["fingerprint"]
+
+
+def inherit_results(source, output, plan, sessions):
+    parent = read(source / "plan.json")
+    require(parent.get("schema") == SCHEMA and plan_digest(parent) == parent["fingerprint"]
+            and "inherited" not in parent, "Expected an original, intact parent run")
+    for field in ("hostname", "protocol", "manifest", "settings_fingerprint", "system_sha256", "selector",
+                  "model", "intervention", "max_turns", "environment"):
+        require(parent[field] == plan[field], f"Parent run differs in {field}")
+    require(set(plan["sessions"]) <= set(parent["sessions"]), "Subset contains a session outside the parent run")
+    require(all(parent["groups"].get(g) == c for g, c in plan["groups"].items()), "Parent group differs")
+    inherited = {g: {} for g in plan["groups"]}
+    with ExitStack() as locks:
+        for worker in parent["workers"]:
+            path = source / "workers" / f"w{worker['worker']}" / "worker.lock"
+            if path.exists():
+                lock = locks.enter_context(path.open("rb"))
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for group, config in plan["groups"].items():
+            for session in sessions:
+                sid = session["session_id"]
+                relative = Path("results") / group / session["dataset"] / session["id"]
+                original, target = source / relative, output / relative
+                records = list(original.glob("turn_*.json"))
+                markers = list(original.glob("failed-turn-*.json")) + list(original.glob("retried-*-failed-turn-*.json"))
+                if not records and not markers:
+                    continue
+                names = {f"turn_{i}.json" for i in range(1, len(records) + 1)}
+                require({p.name for p in records} == names and len(records) <= len(session["instructions"]),
+                        f"Parent has a noncontiguous history at {group}:{sid}")
+                target.mkdir(parents=True)
+                if records:
+                    spec = read(original / "session.json")
+                    require(spec["plan_fingerprint"] == parent["fingerprint"] and spec["session_id"] == sid
+                            and spec["group"] == group and spec["group_config"] == config
+                            and spec["instructions"] == session["instructions"]
+                            and spec["source_sha256"] == session["source_sha256"], f"Parent identity differs at {group}:{sid}")
+                    shutil.copy2(original / "session.json", target / "session.json")
+                    for i in range(1, len(records) + 1):
+                        meta = original / f"turn_{i}.json"
+                        png = original / f"turn_{i}.png"
+                        record = read(meta)
+                        require(record["plan_fingerprint"] == parent["fingerprint"] and record["group"] == group
+                                and record["session_id"] == sid and record["turn"] == i, f"Parent turn differs at {group}:{sid}:{i}")
+                        shutil.copy2(png, target / png.name)
+                        shutil.copy2(meta, target / meta.name)
+                    inherited[group][sid] = len(records)
+                for marker in markers:
+                    shutil.copy2(marker, target / marker.name)
+    return {"output": str(source.resolve()), "plan_fingerprint": parent["fingerprint"], "turns": inherited}
+
+
 def prepare(args):
     output = Path(args.output)
     require(not output.exists(), "prepare needs a new output directory")
     groups = list(args.groups)
     require(groups and all(g in GROUPS for g in groups) and len(set(groups)) == len(groups), "Unknown groups")
     sessions = load_sessions(args.manifest, args.manifest_sha256)
+    if args.subset:
+        require(args.manifest_sha256 == MANIFEST_SHA256, "Formal subset needs the frozen 200-session manifest")
+        sessions = load_subset(args.subset, args.subset_sha256, args.manifest, sessions)
     if args.sessions:
         wanted = set(args.sessions)
         sessions = [s for s in sessions if s["session_id"] in wanted]
@@ -176,8 +257,12 @@ def prepare(args):
         "hostname": socket.gethostname(), "source": source_identity(), "git": git_commit(),
         "environment": environment(),
     }
-    plan["fingerprint"] = plan_digest(plan)
     output.mkdir(parents=True)
+    if args.subset:
+        plan["subset"] = {"path": str(args.subset), "sha256": args.subset_sha256}
+    if args.reuse_from:
+        plan["inherited"] = inherit_results(args.reuse_from, output, plan, sessions)
+    plan["fingerprint"] = plan_digest(plan)
     write(output / "plan.json", plan)
     print(json.dumps({"state": "prepared", "output": str(output), "groups": groups, "sessions": len(sessions),
                       "turns": plan["turns_per_group"] * len(groups), "worker_turns": loads}))
@@ -298,7 +383,8 @@ class Worker:
     def open_unit(self, unit):
         """Create or verify the unit directory; reload its saved history."""
         source = load_source(unit.session["source_path"])
-        spec = {"schema": TURN_SCHEMA, "plan_fingerprint": self.plan["fingerprint"], "group": unit.group,
+        fingerprint = result_fingerprint(self.plan, unit.group, unit.session_id, 1)
+        spec = {"schema": TURN_SCHEMA, "plan_fingerprint": fingerprint, "group": unit.group,
                 "group_config": self.plan["groups"][unit.group], "session_id": unit.session_id,
                 "instructions": unit.session["instructions"], "source_path": unit.session["source_path"],
                 "source_sha256": unit.session["source_sha256"], "source_hash": image_hash(source)}
@@ -319,7 +405,8 @@ class Worker:
             meta = read(meta_path)
             with self.Image.open(png) as image:
                 result = image.convert("RGB")
-            require(meta["plan_fingerprint"] == self.plan["fingerprint"] and meta["turn"] == turn
+            require(meta["plan_fingerprint"] == result_fingerprint(self.plan, unit.group, unit.session_id, turn)
+                    and meta["turn"] == turn
                     and meta["input_hashes"] == unit.hashes and meta["output_hash"] == image_hash(result),
                     f"Saved history check failed at turn {turn}")
             unit.images.append(result)
@@ -558,7 +645,13 @@ def status(args):
     workers = []
     for spec in plan["workers"]:
         path = output / "workers" / f"w{spec['worker']}" / "status.json"
-        workers.append(read(path) if path.exists() else {"worker": spec["worker"], "state": "not_started"})
+        if path.exists():
+            workers.append(read(path))
+            continue
+        inherited = plan.get("inherited", {}).get("turns", {})
+        count = sum(inherited.get(g, {}).get(sid, 0) for g, sid in spec["units"])
+        state = "inherited_complete" if count == spec["turns"] and count else "not_started"
+        workers.append({"worker": spec["worker"], "state": state, "turns_done": count, "turns_total": spec["turns"]})
     alerts = []
     for path in sorted(output.glob("workers/w*/alerts.jsonl")):
         alerts += [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
@@ -613,7 +706,8 @@ def validate(args):
                     require(meta["output_hash"] == output_hash and meta["input_hashes"] == hashes, "history chain")
                     require(meta["seed"] == derive_seed(SETTINGS.seed, sid, "noise", turn)
                             and meta["backend"]["seed"] == meta["seed"], "seed")
-                    require(meta["group_config"] == config and meta["plan_fingerprint"] == plan["fingerprint"], "group")
+                    require(meta["group_config"] == config
+                            and meta["plan_fingerprint"] == result_fingerprint(plan, group, sid, turn), "group")
                     require(meta["backend"]["system_prompt_sha256"] == SYSTEM_SHA256, "system prompt")
                     expected = history_segments(session["instructions"][:turn], version=CHAT_PROTOCOL_VERSION)
                     texts = [(r.role, r.turn, r.text) for r in expected if r.kind == "text"]
