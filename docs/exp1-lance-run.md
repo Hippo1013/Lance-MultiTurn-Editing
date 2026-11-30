@@ -6,7 +6,7 @@
 
 - **数据**：200 会话、694 轮，使用 A100 清单 `selected-max5turns-omni50.json`（SHA-256 `4a67a97e…`）。
 - **本批 7 组**：`L-base`、`L-vit-a1.2/1.5/2`、`L-both-a1.2/1.5/2`，共 4,858 张图。仅 VAE 三组已实现，本批不跑；以后用同一入口另建运行目录。
-- **机器**：A100 GPU0–5，每卡一个 worker。GPU6–7 留给 BAGEL。
+- **机器**：A100 GPU0–6，共 7 个 worker，每卡一个 Lance 实例。GPU7 留给 BAGEL。
 - **本批不评分**。
 
 ## 协议
@@ -64,7 +64,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 
 - **运行目录**：`$RUN` 已由 `prepare` 建好，`plan.json` 绑定组别、会话、分片、GPU UUID、源码哈希、模型和选择器配置。
   - 只有改组别、会话或机器时才需要重新 `prepare`，而且必须换一个新目录。
-  - 分片按轮数做确定性均衡，每个 worker 约 810 轮。
+  - 分片按轮数做确定性均衡，每个 worker 约 694 轮。worker 不与组一一对应：每张卡混跑各组单元，基线组不调 VLM、每轮更快，这样各卡能大致同时结束。
 - **API 密钥**：A100 上的 `/home/chs/.config/siliconflow/api_key`，属主 `chs`，权限 0600。worker 启动时读取，不写进日志。
 - **`launch` 选项**：
   - `--workers 0 3`：只启动指定 worker；
@@ -139,4 +139,4 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
   - 有一轮判为需要历史，选中原图 I0 和最新图 I2。
 - **生成**：每轮 9–12.5 秒；增强证据全部通过。
 
-正式运行目录 `exp1_lance_20261130_v1` 于提交 `01bb101` 上 prepare。
+正式运行目录 `exp1_lance_20261130_v1` 按 GPU0–6 prepare，plan 中记录对应提交。原先按 GPU0–5 建的计划从未启动，已删除重建。

@@ -24,7 +24,7 @@ def main():
         commands[name].add_argument("--output", type=Path, required=True)
     p = commands["prepare"]
     p.add_argument("--groups", nargs="+", default=list(DEFAULT_GROUPS))
-    p.add_argument("--gpus", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5])
+    p.add_argument("--gpus", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 6])
     p.add_argument("--manifest", type=Path, default=MANIFEST)
     p.add_argument("--manifest-sha256", default=MANIFEST_SHA256)
     p.add_argument("--model", type=Path, default=runner.MODEL)
