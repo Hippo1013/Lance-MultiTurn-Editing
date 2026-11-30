@@ -95,7 +95,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
   - 先在 store 目录里看各 attempt 的 `check.json`，查明原因。
   - 若是机械原因（API 故障、限流），等该 worker 结束后用 `launch --workers k --retry-paused` 再试；已有尝试保留，编号接着往下排。
 - **生成失败**：会写 `failed-turn-N.json` 并重启 worker，之后跳过该单元。查明原因后用 `--retry-failed` 重试。
-- **API 401/402/403 或密钥文件不可用**：worker 以退出码 3 停止。修好密钥或账户后重新 `launch`。
+- **API 401/402/403 或密钥文件不可用**：worker 停止发起排队中的请求，保留已发请求的归档，并以退出码 3 退出。修好密钥或账户后重新 `launch`。
 - **API 吞吐**：
   - 遇到大量 429 时，可以先停掉 tmux 会话，再用较小的 `--vlm-concurrency` 重新 `launch`。
   - TPM 限流下，较短的请求耗时仍可能造成大量重试。可停止增强 worker、保留基线 worker，再用 `--vlm-request-interval` 限制增强 worker 合计每分钟发起的请求数。续跑暂停或失败的单元时也传入相同间隔。

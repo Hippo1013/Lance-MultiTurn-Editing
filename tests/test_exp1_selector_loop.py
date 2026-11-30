@@ -2,7 +2,9 @@
 import json
 import os
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -111,6 +113,34 @@ class SelectorLoop(unittest.TestCase):
         self.use([Response(401, body={"message": "invalid key"})])
         with self.assertRaises(focus.FatalAPIError):
             self.selector.select("mse/x", ["Remove it."], [self.image])
+
+    def test_fatal_response_stops_waiting_requests(self):
+        waiting, release = threading.Event(), threading.Event()
+
+        def pace():
+            if threading.current_thread() is not threading.main_thread():
+                waiting.set()
+                if not release.wait(5):
+                    raise AssertionError("Waiting request was not released")
+
+        self.selector.before_request = pace
+        stub = self.use([Response(402, body={"message": "insufficient balance"})])
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.selector.select, "mse/waiting", ["Remove it."], [self.image])
+            try:
+                self.assertTrue(waiting.wait(5))
+                with self.assertRaisesRegex(focus.FatalAPIError, "HTTP 402"):
+                    self.selector.select("mse/fatal", ["Remove it."], [self.image])
+            finally:
+                release.set()
+            with self.assertRaisesRegex(focus.FatalAPIError, "HTTP 402"):
+                pending.result(timeout=5)
+        self.assertEqual(len(stub.sent), 1)
+        self.assertEqual(self.selector.counters["requests"], 1)
+        checks = list(self.selector.store.glob("*/*/attempt-*/check.json"))
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(json.loads(checks[0].read_text())["status"], "fatal")
+        self.assertEqual(len(list(self.selector.store.glob("*/*/attempt-*"))), 1)
 
     def test_missing_key_is_fatal(self):
         selector = focus.Selector(self.root / "store2", self.root / "absent")

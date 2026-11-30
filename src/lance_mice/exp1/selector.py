@@ -312,6 +312,7 @@ class Selector:
         self.store = Path(store)
         self.key_file = None if key_file is None else Path(key_file)
         self._key = None
+        self._fatal_error = None
         self._local = threading.local()
         self.limit = threading.BoundedSemaphore(max(1, int(concurrency)))
         self.before_request = before_request
@@ -353,16 +354,28 @@ class Selector:
         with self._counter_lock:
             self.counters[name] = self.counters.get(name, 0) + 1
 
+    def _check_api_available(self):
+        if self._fatal_error is not None:
+            raise FatalAPIError(self._fatal_error)
+
     def _post(self, payload, attempt_dir, archived_payload):
         import requests
 
         sent = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
-        _write(attempt_dir / "request.json", archived_payload)
         request_sha256 = sha256(sent)
         with self.limit:
-            session = self._http()
+            self._check_api_available()
+            try:
+                session = self._http()
+            except FatalAPIError as exc:
+                self._fatal_error = str(exc)
+                raise
             if self.before_request is not None:
                 self.before_request()
+            # Another request can fail while this thread is waiting for a slot.
+            self._check_api_available()
+            attempt_dir.mkdir()
+            _write(attempt_dir / "request.json", archived_payload)
             meta = {"called_at_utc": _utc(), "requested_model": MODEL, "request_sha256": request_sha256}
             start = time.monotonic()
             self._count("requests")
@@ -371,6 +384,8 @@ class Selector:
             except (requests.ConnectionError, requests.Timeout) as exc:
                 meta.update(transport_error=type(exc).__name__, elapsed_seconds=time.monotonic() - start)
                 return meta, None, "transport"
+            if response.status_code in (401, 402, 403):
+                self._fatal_error = f"HTTP {response.status_code} from the VLM API"
         meta.update(http_status=response.status_code, elapsed_seconds=time.monotonic() - start,
                     trace_id=response.headers.get("x-siliconcloud-trace-id"),
                     response_sha256=sha256(response.content))
@@ -494,7 +509,6 @@ class Selector:
         while True:
             number = previous + len(attempts) + 1
             attempt_dir = directory / f"attempt-{number:03}"
-            attempt_dir.mkdir()
             seed = attempt_seed(session_id, turn, sample_number)
             payload = {"model": MODEL, "messages": conversation, **SAMPLING, "seed": seed, **THINKING, "stream": False}
             meta, message, outcome = self._post(payload, attempt_dir, self._archived(payload, urls, refs))
