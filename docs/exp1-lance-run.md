@@ -98,8 +98,10 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 - **API 吞吐**：
   - 遇到大量 429 时，可以先停掉 tmux 会话，再用较小的 `--vlm-concurrency` 重新 `launch`。
   - 进度从断点接上；停掉时正在进行的轮次会重新生成，只算这一次。
-- **禁止**：不按生成效果重采样；不手改或挑选 VLM 回答；不改生成、映射、选择器的代码。
-  - 确需修改非生成代码（如状态显示）时，`checked_plan` 会拒绝启动，需加 `--accept-source-change`。修改记录写进 `source-changes.jsonl`，交接时要说明。
+- **运行时报错**：执行者可以自行修复工程问题，例如崩溃、调度、读写、API 异常处理、状态显示。
+  - 不得改变实验协议，包括生成设置、提示词与选择规则、增强定义、种子和历史构造。修复若必然涉及这些，或会改变已生成轮次的结果，就停下向用户汇报。
+  - 修复提交到 exp1 分支：在本机推送 GitHub，再用 git bundle 同步 A100。之后用 `--accept-source-change` 重启受影响的 worker。改动会记入 `source-changes.jsonl`，交接时要说明。
+- **禁止**：不按生成效果重采样；不手改或挑选 VLM 回答。
 
 ## 验收标准
 
