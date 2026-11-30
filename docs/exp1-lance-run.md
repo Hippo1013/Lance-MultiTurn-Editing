@@ -70,6 +70,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
   - `--workers 0 3`：只启动指定 worker；
   - `--max-active`：每个 worker 同时打开的单元数，默认 24；
   - `--vlm-concurrency`：每个 worker 的并发请求数，默认 16；
+  - `--vlm-request-interval`：同一运行目录内两次 API 请求发起的最小间隔（秒），默认 0。启用时给该运行的所有增强 worker 和 prefetch 设同一个值；
   - `--retry-paused`、`--retry-failed`：见下文“运行中处理”。
   - 同一 worker 有文件锁，不会重复运行。
 - **CPU 测试**：`PYTHONPATH=src $PY -B -m unittest tests.test_exp1 tests.test_exp1_selector_loop`。
@@ -97,6 +98,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 - **API 401/402/403 或密钥文件不可用**：worker 以退出码 3 停止。修好密钥或账户后重新 `launch`。
 - **API 吞吐**：
   - 遇到大量 429 时，可以先停掉 tmux 会话，再用较小的 `--vlm-concurrency` 重新 `launch`。
+  - TPM 限流下，较短的请求耗时仍可能造成大量重试。可停止增强 worker、保留基线 worker，再用 `--vlm-request-interval` 限制增强 worker 合计每分钟发起的请求数。续跑暂停或失败的单元时也传入相同间隔。
   - 进度从断点接上；停掉时正在进行的轮次会重新生成，只算这一次。
 - **运行时报错**：执行者可以自行修复工程问题，例如崩溃、调度、读写、API 异常处理、状态显示。
   - 不得改变实验协议，包括生成设置、提示词与选择规则、增强定义、种子和历史构造。修复若必然涉及这些，或会改变已生成轮次的结果，就停下向用户汇报。

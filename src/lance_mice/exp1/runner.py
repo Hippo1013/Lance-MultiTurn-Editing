@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import collections
 import copy
+import fcntl
 import hashlib
 import importlib.metadata
 import json
@@ -197,6 +198,24 @@ def checked_plan(output, accept_source_change=False):
     return plan
 
 
+def build_selector(args, plan):
+    interval = args.vlm_request_interval
+    pace_path = Path(args.output) / "vlm-request-pace.lock"
+
+    def pace():
+        # All workers use one lock. Its mtime records the last granted request slot.
+        with pace_path.open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            fd = lock.fileno()
+            remaining = interval - (time.time_ns() - os.fstat(fd).st_mtime_ns) / 1e9
+            if remaining > 0:
+                time.sleep(min(interval, remaining))
+            os.utime(fd, None)
+
+    return focus.Selector(plan["selector"]["store"], plan["selector"]["api_key_file"], args.vlm_concurrency,
+                          before_request=pace if interval else None)
+
+
 # ---------------------------------------------------------------------------------------
 class Exp1Backend:
     """One vLLM-Omni Lance engine on the visible GPU, using Exp1LancePipeline."""
@@ -262,8 +281,7 @@ class Worker:
                                                               check_images=False)}
         self.units = [Unit(g, sessions[sid], self.output) for g, sid in spec["units"]]
         self.max_turns = self.plan["max_turns"]
-        self.selector = focus.Selector(self.plan["selector"]["store"], self.plan["selector"]["api_key_file"],
-                                       args.vlm_concurrency)
+        self.selector = build_selector(args, self.plan)
         self.stats = collections.Counter()
         self.gpu_seconds, self.started, self.turns_done_here = 0.0, time.time(), 0
         self.recent = collections.deque(maxlen=200)
@@ -421,7 +439,8 @@ class Worker:
             "gpu_seconds_this_process": self.gpu_seconds,
             "median_turn_seconds": statistics.median([s for _, s in self.recent]) if self.recent else None,
             "vlm": dict(self.stats, **self.selector.counters),
-            "settings": {"max_active": self.args.max_active, "vlm_concurrency": self.args.vlm_concurrency},
+            "settings": {"max_active": self.args.max_active, "vlm_concurrency": self.args.vlm_concurrency,
+                         "vlm_request_interval": self.args.vlm_request_interval},
             **({"error": error} if error else {})})
 
     def run(self):
@@ -488,8 +507,6 @@ class Worker:
 
 
 def run_worker(args):
-    import fcntl
-
     lock_path = Path(args.output) / "workers" / f"w{args.worker}" / "worker.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a") as lock:
@@ -509,7 +526,7 @@ def prefetch(args):
         return
     sessions = {s["session_id"]: s for s in load_sessions(plan["manifest"]["path"], plan["manifest"]["sha256"],
                                                           check_images=False)}
-    selector = focus.Selector(plan["selector"]["store"], plan["selector"]["api_key_file"], args.vlm_concurrency)
+    selector = build_selector(args, plan)
 
     def one(sid):
         s = sessions[sid]
@@ -653,7 +670,8 @@ def launch(args):
     for flag in ("accept_source_change", "retry_paused", "retry_failed"):
         if getattr(args, flag):
             extra.append("--" + flag.replace("_", "-"))
-    extra += ["--max-active", str(args.max_active), "--vlm-concurrency", str(args.vlm_concurrency)]
+    extra += ["--max-active", str(args.max_active), "--vlm-concurrency", str(args.vlm_concurrency),
+              "--vlm-request-interval", str(args.vlm_request_interval)]
     for worker in workers:
         name = f"w{worker}"
         command = " ".join(["bash", str(script), str(output), str(worker), *extra])

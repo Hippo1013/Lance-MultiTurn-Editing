@@ -6,6 +6,7 @@ See docs/exp1-lance-run.md for the operating procedure and acceptance.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -39,12 +40,17 @@ def main():
         q.add_argument("--retry-failed", action="store_true", help="retry units with a failed-turn marker")
         q.add_argument("--max-active", type=int, default=24, help="open units per worker")
         q.add_argument("--vlm-concurrency", type=int, default=16, help="concurrent API requests per worker")
+        q.add_argument("--vlm-request-interval", type=float, default=0,
+                       help="minimum seconds between API request starts across the run (0 disables pacing)")
     commands["run"].add_argument("--worker", type=int, required=True)
     commands["launch"].add_argument("--workers", nargs="*", type=int)
     commands["launch"].add_argument("--tmux-session")
     commands["status"].add_argument("--by-source", action="store_true")
     commands["validate"].add_argument("--partial", action="store_true")
     args = parser.parse_args()
+    interval = getattr(args, "vlm_request_interval", 0)
+    if not math.isfinite(interval) or interval < 0:
+        parser.error("--vlm-request-interval must be finite and nonnegative")
     if args.command == "prepare":
         runner.prepare(args)
     elif args.command == "launch":

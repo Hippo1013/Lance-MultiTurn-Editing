@@ -308,12 +308,13 @@ class Selector:
     are kept once under ``<store>/images/``.
     """
 
-    def __init__(self, store, key_file=None, concurrency=8):
+    def __init__(self, store, key_file=None, concurrency=8, *, before_request=None):
         self.store = Path(store)
         self.key_file = None if key_file is None else Path(key_file)
         self._key = None
         self._local = threading.local()
         self.limit = threading.BoundedSemaphore(max(1, int(concurrency)))
+        self.before_request = before_request
         self.counters = {"requests": 0, "rate_limited": 0, "transport": 0}
         self._counter_lock = threading.Lock()
 
@@ -357,12 +358,16 @@ class Selector:
 
         sent = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
         _write(attempt_dir / "request.json", archived_payload)
-        meta = {"called_at_utc": _utc(), "requested_model": MODEL, "request_sha256": sha256(sent)}
-        start = time.monotonic()
+        request_sha256 = sha256(sent)
         with self.limit:
+            session = self._http()
+            if self.before_request is not None:
+                self.before_request()
+            meta = {"called_at_utc": _utc(), "requested_model": MODEL, "request_sha256": request_sha256}
+            start = time.monotonic()
             self._count("requests")
             try:
-                response = self._http().post(ENDPOINT, data=sent, timeout=REQUEST_TIMEOUT, allow_redirects=False)
+                response = session.post(ENDPOINT, data=sent, timeout=REQUEST_TIMEOUT, allow_redirects=False)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 meta.update(transport_error=type(exc).__name__, elapsed_seconds=time.monotonic() - start)
                 return meta, None, "transport"
