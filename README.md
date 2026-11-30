@@ -1,10 +1,11 @@
-# Lance-infer-on-EdiVal
+# Lance-MultiTurn-Editing
 
-Lance完整交错历史图像编辑实验：MICE、ImgEdit Multi-Turn、EdiVal能力测量，注意力观测、描述分析与干预。
+本工作树的 `exp1` 分支用于 UMM 的 Lance 多轮编辑与 VLM 注意力干预开发。分支从 exp0 的发布基准派生，以下输入协议、运行命令和实验资料均描述继承的 exp0 实现。exp1 的方案与阶段见本地 UMM 工作区 `多轮次图像编辑/exp1/README.md`，A100 的试跑记录由其工作区入口索引。
 
 ## 阅读入口
 
-- [当前阶段](docs/exp0-status.md)：六组基线、注意力分析与第三轮干预状态。
+- [exp1 Lance 预实验运行与验收](docs/exp1-lance-run.md)：本分支新增的 VLM 选择＋注意力增强全量管线（`src/lance_mice/exp1/`、`scripts/exp1_lance.py`）。
+- [exp0基准快照](docs/exp0-status.md)：派生分支时继承的阶段记录。
 - [文档索引](docs/README.md)：按推理、评分、注意力与查看器查阅。
 - [实验资源](docs/experiment-resources.md)：固定模型、数据及环境准备。
 - [源码版本](versions/README.md) / [源码同步](docs/source-sync.md)：开发、发布、部署与冻结身份。
@@ -19,7 +20,7 @@ Lance完整交错历史图像编辑实验：MICE、ImgEdit Multi-Turn、EdiVal�
 
 ## 环境与检查
 
-依赖以 `pyproject.toml` 为准。服务器两机项目均为 `/home/chs/exp0_attention/Lance-infer-on-EdiVal`，Lance环境为 `/home/chs/conda/envs/lance`，模型与数据为 `/home/chs/model`、`/home/chs/dataset`；同名目录不共享。安装入口 `scripts/install_lance.sh`；评分环境独立，固定版本见资源清单。
+依赖以 `pyproject.toml` 为准。A100 的本工作树为 `/home/chs/umm_image_edit/exp1/Lance-MultiTurn-Editing`，固定权重路径为 `/home/zecongt/models/Lance`。下列命令适用于已准备好依赖的工作树；正式 exp1 运行设置以方案和后续验收为准。
 
 在已准备环境的仓库根执行CPU检查：
 

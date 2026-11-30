@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""exp1 Lance runs: prepare | launch | run | prefetch | status | validate.
+
+See docs/exp1-lance-run.md for the operating procedure and acceptance.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from lance_mice.exp1 import runner  # noqa: E402
+from lance_mice.exp1.data import DEFAULT_GROUPS, MANIFEST, MANIFEST_SHA256  # noqa: E402
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    commands = {}
+    for name in ("prepare", "launch", "run", "prefetch", "status", "validate"):
+        commands[name] = sub.add_parser(name)
+        commands[name].add_argument("--output", type=Path, required=True)
+    p = commands["prepare"]
+    p.add_argument("--groups", nargs="+", default=list(DEFAULT_GROUPS))
+    p.add_argument("--gpus", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5])
+    p.add_argument("--manifest", type=Path, default=MANIFEST)
+    p.add_argument("--manifest-sha256", default=MANIFEST_SHA256)
+    p.add_argument("--model", type=Path, default=runner.MODEL)
+    p.add_argument("--vlm-store", type=Path, default=runner.VLM_STORE)
+    p.add_argument("--api-key-file", type=Path, default=runner.API_KEY_FILE)
+    p.add_argument("--sessions", nargs="*", help="smoke tests only: subset of session IDs")
+    p.add_argument("--max-turns", type=int, help="smoke tests only: cap turns per session")
+    for name in ("launch", "run", "prefetch"):
+        q = commands[name]
+        q.add_argument("--accept-source-change", action="store_true")
+        q.add_argument("--retry-paused", action="store_true", help="re-request VLM inputs whose result is paused")
+        q.add_argument("--retry-failed", action="store_true", help="retry units with a failed-turn marker")
+        q.add_argument("--max-active", type=int, default=24, help="open units per worker")
+        q.add_argument("--vlm-concurrency", type=int, default=16, help="concurrent API requests per worker")
+    commands["run"].add_argument("--worker", type=int, required=True)
+    commands["launch"].add_argument("--workers", nargs="*", type=int)
+    commands["launch"].add_argument("--tmux-session")
+    commands["status"].add_argument("--by-source", action="store_true")
+    commands["validate"].add_argument("--partial", action="store_true")
+    args = parser.parse_args()
+    if args.command == "prepare":
+        runner.prepare(args)
+    elif args.command == "launch":
+        runner.launch(args)
+    elif args.command == "run":
+        return runner.run_worker(args)
+    elif args.command == "prefetch":
+        runner.prefetch(args)
+    elif args.command == "status":
+        runner.status(args)
+    elif args.command == "validate":
+        return runner.validate(args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
