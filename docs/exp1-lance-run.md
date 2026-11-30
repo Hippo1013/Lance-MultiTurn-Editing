@@ -64,7 +64,7 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
 
 - **运行目录**：`$RUN` 已由 `prepare` 建好，`plan.json` 绑定组别、会话、分片、GPU UUID、源码哈希、模型和选择器配置。
   - 只有改组别、会话或机器时才需要重新 `prepare`，而且必须换一个新目录。
-  - 分片按轮数做确定性均衡，每个 worker 约 694 轮。worker 不与组一一对应：每张卡混跑各组单元，基线组不调 VLM、每轮更快，这样各卡能大致同时结束。
+  - 分片按轮数做确定性均衡。7 组轮数相同，结果恰好每卡一组、各 694 轮：GPU0 跑 `L-base`，GPU1–3 跑 `L-both-a1.2/1.5/2`，GPU4–6 跑 `L-vit-a1.2/1.5/2`。基线组不调 VLM、每轮更快，会先跑完。
 - **API 密钥**：A100 上的 `/home/chs/.config/siliconflow/api_key`，属主 `chs`，权限 0600。worker 启动时读取，不写进日志。
 - **`launch` 选项**：
   - `--workers 0 3`：只启动指定 worker；
