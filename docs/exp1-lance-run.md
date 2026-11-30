@@ -22,9 +22,10 @@
 - **历史图**：每组都用本组首次生成、存盘后回读的 PNG。
 - **I0**：VLM 和 Lance 用的是同一份解码结果，已按 EXIF 方向转正。
 - **VLM 选择器**（`src/lance_mice/exp1/selector.py`，提示词为同目录 `focus_prompt.txt`，SHA-256 `4af1283…`）：
-  - 硅基流动 `Qwen/Qwen3.8-27B`；
+  - Qwen3.8-27B，新增调用走阿里百炼北京区 OpenAI 兼容接口，模型 ID 为 `qwen3.8-27b`；
   - `max_tokens` 和 `thinking_budget` 都设为 16384；
   - 其余采样参数、标签格式和种子按选择规则。
+  - 同一输入继续沿用共享 store 中已采用的首个有效答，保留原供应商。新请求按 attempt 记录供应商、端点和模型 ID。继续发送原始种子，百炼实际如何处理超出文档范围的种子尚未验证。
 - **有效性保证**（按选择规则）：
   - 429、5xx、断线时等待后重发；
   - 截断时重新请求；
@@ -58,10 +59,10 @@ OLD=/home/chs/umm_image_edit/outputs/exp1_lance_20261130_v1
 RUN=/home/chs/umm_image_edit/outputs/exp1_lance_20261130_first_half100_v1
 SUBSET=/home/chs/umm_image_edit/outputs/benchmark_selection_20261129/first-half-100.json
 
-# 确认父运行的 worker 已退出，再建立正式子集目录。
+# 历史切换入口。现有 RUN 已准备好，续跑直接使用 launch。
 $PY -B scripts/exp1_lance.py prepare --output "$RUN" --subset "$SUBSET" \
   --subset-sha256 df1069e4d22864e1dae4f2bc5f3f6c69e4f42a2c18c4533437d7d8907fb6d8e5 --reuse-from "$OLD"
-$PY -B scripts/exp1_lance.py launch --output "$RUN" --workers 1 2 3 4 5 6 \
+$PY -B scripts/exp1_lance.py launch --output "$RUN" --workers 1 2 3 4 5 6 --accept-source-change \
   --vlm-concurrency 4 --vlm-request-interval 5
 $PY -B scripts/exp1_lance.py status --output $RUN [--by-source]
 $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
@@ -71,7 +72,8 @@ $PY -B scripts/exp1_lance.py validate --output $RUN [--partial]
   - 只有改组别、会话或机器时才需要重新 `prepare`，而且必须换一个新目录。
   - `--subset` 校验子集哈希、父清单身份、会话 ID 与轮次。配合 `--reuse-from` 时，原样复制范围内已落盘的连续轮次及其历史证据，保留原 `plan_fingerprint`。新计划记录父目录、父指纹和逐会话继承轮数。续跑与验收按对应轮次核对父或子计划身份。
   - 分片按轮数做确定性均衡。7 组各 346 轮。GPU0 对应 `L-base`，其结果已继承。GPU1–3 跑 `L-both-a1.2/1.5/2`，GPU4–6 跑 `L-vit-a1.2/1.5/2`。
-- **API 密钥**：A100 上的 `/home/chs/.config/siliconflow/api_key`，属主 `chs`，权限 0600。worker 启动时读取，不写进日志。
+- **API 密钥**：百炼北京区密钥位于 A100 的 `/home/chs/.config/dashscope/api_key`，属主 `chs`，权限 0600。worker 启动时读取。密钥内容不写日志。
+- **供应商切换**：停止本次运行的 worker 后，在现有运行目录执行 `configure-vlm --output "$RUN" --vlm-provider dashscope --accept-source-change`，再用 `launch --accept-source-change` 续跑。生效配置与切换历史保存在 `vlm-provider.json` 和 `vlm-provider-changes.jsonl`，原计划指纹沿用。新 `prepare` 默认百炼。
 - **`launch` 选项**：
   - `--workers 0 3`：只启动指定 worker；
   - `--max-active`：每个 worker 同时打开的单元数，默认 24；

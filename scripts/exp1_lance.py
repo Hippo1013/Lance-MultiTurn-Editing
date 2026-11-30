@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""exp1 Lance runs: prepare | launch | run | prefetch | status | validate.
+"""exp1 Lance runs: prepare | configure-vlm | launch | run | prefetch | status | validate.
 
 See docs/exp1-lance-run.md for the operating procedure and acceptance.
 """
@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     commands = {}
-    for name in ("prepare", "launch", "run", "prefetch", "status", "validate"):
+    for name in ("prepare", "configure-vlm", "launch", "run", "prefetch", "status", "validate"):
         commands[name] = sub.add_parser(name)
         commands[name].add_argument("--output", type=Path, required=True)
     p = commands["prepare"]
@@ -30,12 +30,17 @@ def main():
     p.add_argument("--manifest-sha256", default=MANIFEST_SHA256)
     p.add_argument("--model", type=Path, default=runner.MODEL)
     p.add_argument("--vlm-store", type=Path, default=runner.VLM_STORE)
-    p.add_argument("--api-key-file", type=Path, default=runner.API_KEY_FILE)
+    p.add_argument("--api-key-file", type=Path)
+    p.add_argument("--vlm-provider", choices=runner.API_KEY_FILES, default=runner.DEFAULT_VLM_PROVIDER)
     p.add_argument("--sessions", nargs="*", help="smoke tests only: subset of session IDs")
     p.add_argument("--subset", type=Path, help="formal subset file with parent manifest identity and session IDs")
     p.add_argument("--subset-sha256", help="expected SHA-256 of the subset file")
     p.add_argument("--reuse-from", type=Path, help="stopped parent run supplying saved results for the subset")
     p.add_argument("--max-turns", type=int, help="smoke tests only: cap turns per session")
+    p = commands["configure-vlm"]
+    p.add_argument("--vlm-provider", choices=runner.API_KEY_FILES, required=True)
+    p.add_argument("--api-key-file", type=Path)
+    p.add_argument("--accept-source-change", action="store_true")
     for name in ("launch", "run", "prefetch"):
         q = commands[name]
         q.add_argument("--accept-source-change", action="store_true")
@@ -62,6 +67,8 @@ def main():
         if args.reuse_from and not args.subset:
             parser.error("--reuse-from requires a formal --subset")
         runner.prepare(args)
+    elif args.command == "configure-vlm":
+        runner.configure_vlm(args)
     elif args.command == "launch":
         runner.launch(args)
     elif args.command == "run":

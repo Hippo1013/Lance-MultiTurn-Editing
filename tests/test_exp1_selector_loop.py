@@ -34,8 +34,10 @@ class Response:
 class Stub:
     def __init__(self, responses):
         self.responses, self.sent = list(responses), []
+        self.urls = []
 
     def post(self, url, data, **kwargs):
+        self.urls.append(url)
         self.sent.append(json.loads(data))
         return self.responses.pop(0)
 
@@ -95,6 +97,31 @@ class SelectorLoop(unittest.TestCase):
         self.assertTrue(second["reused"])
         self.assertEqual(second["selection"], first["selection"])
         self.assertEqual(stub.sent, [])
+
+    def test_dashscope_transport_keeps_existing_answers_and_payload(self):
+        old = self.use([Response(200, content=json.dumps(VALID))])
+        first = self.selector.select("mse/old", ["Remove it."], [self.image])
+        migrated = focus.Selector(self.selector.store, provider="dashscope")
+        response = Response(200, content=json.dumps(VALID))
+        body = response.json()
+        body["model"] = "qwen3.8-27b"
+        response.content = json.dumps(body).encode()
+        stub = Stub([response])
+        migrated._http = lambda: stub
+        reused = migrated.select("mse/old", ["Remove it."], [self.image])
+        self.assertTrue(reused["reused"])
+        self.assertEqual(reused["fingerprint"], first["fingerprint"])
+        self.assertEqual(reused["api_provider"], "siliconflow")
+        self.assertEqual(stub.sent, [])
+
+        new = migrated.select("mse/new", ["Remove it."], [self.image])
+        self.assertEqual(new["api_provider"], "dashscope")
+        self.assertEqual(stub.urls, ["https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"])
+        expected = dict(old.sent[0], model="qwen3.8-27b", seed=focus.attempt_seed("mse/new", 1, 1))
+        self.assertEqual(stub.sent, [expected])
+        check = json.loads((migrated.directory(new["fingerprint"]) / "attempt-001/check.json").read_text())
+        self.assertEqual(check["api_provider"], "dashscope")
+        self.assertEqual(check["model"], "qwen3.8-27b")
 
     def test_exhaustion_pauses_and_retry_paused_continues_numbering(self):
         bad = '{"history": {"needed": false, "kinds": [], "reason": ""}}'

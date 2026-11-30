@@ -41,7 +41,8 @@ MODEL_REVISION = "7395315758865e6f56ab87ad06a88c7ac172f056"
 MODEL_FILES = ("Lance_3B/model.safetensors", "Lance_3B/llm_config.json",
                "Qwen2.5-VL-ViT/vit.safetensors", "Wan2.2_VAE.pth")
 VLM_STORE = Path("/home/chs/umm_image_edit/outputs/exp1_vlm_focus_store")
-API_KEY_FILE = Path("/home/chs/.config/siliconflow/api_key")
+DEFAULT_VLM_PROVIDER = "dashscope"
+API_KEY_FILES = {provider: Path("/home/chs/.config") / provider / "api_key" for provider in focus.PROVIDERS}
 EXIT_FATAL = 3
 
 
@@ -164,9 +165,11 @@ def inherit_results(source, output, plan, sessions):
     parent = read(source / "plan.json")
     require(parent.get("schema") == SCHEMA and plan_digest(parent) == parent["fingerprint"]
             and "inherited" not in parent, "Expected an original, intact parent run")
-    for field in ("hostname", "protocol", "manifest", "settings_fingerprint", "system_sha256", "selector",
+    for field in ("hostname", "protocol", "manifest", "settings_fingerprint", "system_sha256",
                   "model", "intervention", "max_turns", "environment"):
         require(parent[field] == plan[field], f"Parent run differs in {field}")
+    for field in ("identity", "config", "store"):
+        require(parent["selector"][field] == plan["selector"][field], f"Parent selector differs in {field}")
     require(set(plan["sessions"]) <= set(parent["sessions"]), "Subset contains a session outside the parent run")
     require(all(parent["groups"].get(g) == c for g, c in plan["groups"].items()), "Parent group differs")
     inherited = {g: {} for g in plan["groups"]}
@@ -247,7 +250,8 @@ def prepare(args):
         "settings": asdict(SETTINGS), "settings_fingerprint": SETTINGS.fingerprint(),
         "system_sha256": SYSTEM_SHA256,
         "selector": {"config": focus.CONFIG, "identity": focus.IDENTITY, "store": str(Path(args.vlm_store)),
-                     "api_key_file": str(Path(args.api_key_file))},
+                     "provider": args.vlm_provider,
+                     "api_key_file": str(args.api_key_file or API_KEY_FILES[args.vlm_provider])},
         "model": model_identity(Path(args.model)),
         "intervention": {"schema": INTERVENTION_SCHEMA, "rule": "positive branch, all target spatial queries, "
                          "all layers/heads/steps, +ln(alpha) on selected keys, softmax over all keys"},
@@ -283,6 +287,37 @@ def checked_plan(output, accept_source_change=False):
     return plan
 
 
+def vlm_runtime(output, plan):
+    path = Path(output) / "vlm-provider.json"
+    if not path.exists():
+        return plan["selector"].get("provider", "siliconflow"), plan["selector"]["api_key_file"]
+    override = read(path)
+    require(override["plan_fingerprint"] == plan["fingerprint"], "VLM provider override belongs to a different plan")
+    require(override["provider"] in focus.PROVIDERS, "Unknown VLM provider override")
+    return override["provider"], override["api_key_file"]
+
+
+def configure_vlm(args):
+    output = Path(args.output)
+    plan = checked_plan(output, args.accept_source_change)
+    key_file = args.api_key_file or API_KEY_FILES[args.vlm_provider]
+    selector = focus.Selector(plan["selector"]["store"], key_file, provider=args.vlm_provider)
+    selector._api_key()
+    with ExitStack() as locks:
+        for spec in plan["workers"]:
+            path = output / "workers" / f"w{spec['worker']}" / "worker.lock"
+            if path.exists():
+                lock = locks.enter_context(path.open("rb"))
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        previous, _ = vlm_runtime(output, plan)
+        receipt = {"plan_fingerprint": plan["fingerprint"], "previous_provider": previous,
+                   "provider": args.vlm_provider, "api_key_file": str(key_file), "configured_utc": utc(),
+                   "endpoint": selector.endpoint, "model": selector.request_model, "git": git_commit()}
+        write(output / "vlm-provider.json", receipt)
+        append(output / "vlm-provider-changes.jsonl", receipt)
+    print(json.dumps({k: receipt[k] for k in ("previous_provider", "provider", "model", "configured_utc")}))
+
+
 def build_selector(args, plan):
     interval = args.vlm_request_interval
     pace_path = Path(args.output) / "vlm-request-pace.lock"
@@ -297,8 +332,9 @@ def build_selector(args, plan):
                 time.sleep(min(interval, remaining))
             os.utime(fd, None)
 
-    return focus.Selector(plan["selector"]["store"], plan["selector"]["api_key_file"], args.vlm_concurrency,
-                          before_request=pace if interval else None)
+    provider, key_file = vlm_runtime(args.output, plan)
+    return focus.Selector(plan["selector"]["store"], key_file, args.vlm_concurrency,
+                          before_request=pace if interval else None, provider=provider)
 
 
 # ---------------------------------------------------------------------------------------
@@ -483,6 +519,7 @@ class Worker:
             vlm = {"fingerprint": s["fingerprint"], "adopted_attempt": s.get("adopted_attempt"),
                    "selection": s["selection"], "format_repair": s.get("format_repair"),
                    "reused": bool(s.get("reused")), "wait_seconds": s["wait_seconds"],
+                   "api_provider": s.get("api_provider", "siliconflow"),
                    "store": str(self.selector.directory(s["fingerprint"]))}
         record = {
             "schema": TURN_SCHEMA, "plan_fingerprint": self.plan["fingerprint"], "group": unit.group,
@@ -527,7 +564,7 @@ class Worker:
             "median_turn_seconds": statistics.median([s for _, s in self.recent]) if self.recent else None,
             "vlm": dict(self.stats, **self.selector.counters),
             "settings": {"max_active": self.args.max_active, "vlm_concurrency": self.args.vlm_concurrency,
-                         "vlm_request_interval": self.args.vlm_request_interval},
+                         "vlm_request_interval": self.args.vlm_request_interval, "vlm_provider": self.selector.provider},
             **({"error": error} if error else {})})
 
     def run(self):
@@ -664,7 +701,7 @@ def status(args):
               "workers": [{k: w.get(k) for k in ("worker", "state", "updated_utc", "turns_done", "turns_total",
                                                   "active", "waiting_vlm", "ready", "units_paused", "units_failed",
                                                   "median_turn_seconds", "vlm", "error")} for w in workers],
-              "alerts": len(alerts), "recent_alerts": alerts[-5:]}
+              "alerts": len(alerts), "recent_alerts": alerts[-5:], "vlm_provider": vlm_runtime(output, plan)[0]}
     if args.by_source:
         report["by_source"] = {g: dict(c) for g, c in by_source.items()}
     print(json.dumps(report, ensure_ascii=False, indent=2))

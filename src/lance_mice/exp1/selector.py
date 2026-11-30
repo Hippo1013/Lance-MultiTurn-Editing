@@ -25,6 +25,10 @@ from pathlib import Path
 VERSION = "exp1-focus-selector-v1"
 MODEL = "Qwen/Qwen3.8-27B"
 ENDPOINT = "https://api.siliconflow.cn/v1/chat/completions"
+PROVIDERS = {
+    "siliconflow": (ENDPOINT, MODEL, "x-siliconcloud-trace-id"),
+    "dashscope": ("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen3.8-27b", "x-request-id"),
+}
 SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "max_tokens": 16384}
 THINKING = {"enable_thinking": True, "thinking_budget": 16384}
 MAX_PIXELS = 1_048_576
@@ -44,6 +48,7 @@ MAX_TRANSPORT_FAILURES = 20
 REQUEST_TIMEOUT = (15, 900)
 FORMAT_REPAIR = "append-missing-container-closers-v1"
 
+# Preserve the frozen store namespace for previously adopted answers.
 CONFIG = {
     "version": VERSION, "model": MODEL, "endpoint": ENDPOINT, "prompt_sha256": PROMPT_SHA256,
     "sampling": SAMPLING, "thinking": THINKING, "stream": False,
@@ -308,8 +313,10 @@ class Selector:
     are kept once under ``<store>/images/``.
     """
 
-    def __init__(self, store, key_file=None, concurrency=8, *, before_request=None):
+    def __init__(self, store, key_file=None, concurrency=8, *, before_request=None, provider="siliconflow"):
         self.store = Path(store)
+        self.provider = provider
+        self.endpoint, self.request_model, self.trace_header = PROVIDERS[provider]
         self.key_file = None if key_file is None else Path(key_file)
         self._key = None
         self._fatal_error = None
@@ -376,18 +383,19 @@ class Selector:
             self._check_api_available()
             attempt_dir.mkdir()
             _write(attempt_dir / "request.json", archived_payload)
-            meta = {"called_at_utc": _utc(), "requested_model": MODEL, "request_sha256": request_sha256}
+            meta = {"called_at_utc": _utc(), "api_provider": self.provider, "endpoint": self.endpoint,
+                    "requested_model": self.request_model, "request_sha256": request_sha256}
             start = time.monotonic()
             self._count("requests")
             try:
-                response = session.post(ENDPOINT, data=sent, timeout=REQUEST_TIMEOUT, allow_redirects=False)
+                response = session.post(self.endpoint, data=sent, timeout=REQUEST_TIMEOUT, allow_redirects=False)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 meta.update(transport_error=type(exc).__name__, elapsed_seconds=time.monotonic() - start)
                 return meta, None, "transport"
             if response.status_code in (401, 402, 403):
                 self._fatal_error = f"HTTP {response.status_code} from the VLM API"
         meta.update(http_status=response.status_code, elapsed_seconds=time.monotonic() - start,
-                    trace_id=response.headers.get("x-siliconcloud-trace-id"),
+                    trace_id=response.headers.get(self.trace_header),
                     response_sha256=sha256(response.content))
         (attempt_dir / "response.json").write_bytes(response.content)
         if response.status_code == 429:
@@ -478,6 +486,7 @@ class Selector:
                     result = {"status": "valid", "fingerprint": fingerprint, "identity": identity,
                               "turn": turn, "adopted_attempt": adopted["attempt"],
                               "selection": adopted["selection"], "format_repair": adopted.get("format_repair"),
+                              "api_provider": adopted.get("api_provider", "siliconflow"),
                               "attempts": len(attempts), "completed_utc": _utc(), "resumed": True}
                     _write(directory / "result.json", result)
                     return dict(result, reused=False)
@@ -502,7 +511,7 @@ class Selector:
                 result["reason"] = reason
             if adopted is not None:
                 result.update(adopted_attempt=adopted["attempt"], selection=adopted["selection"],
-                              format_repair=adopted.get("format_repair"))
+                              format_repair=adopted.get("format_repair"), api_provider=adopted["api_provider"])
             _write(directory / "result.json", result)
             return result
 
@@ -510,7 +519,8 @@ class Selector:
             number = previous + len(attempts) + 1
             attempt_dir = directory / f"attempt-{number:03}"
             seed = attempt_seed(session_id, turn, sample_number)
-            payload = {"model": MODEL, "messages": conversation, **SAMPLING, "seed": seed, **THINKING, "stream": False}
+            payload = {"model": self.request_model, "messages": conversation, **SAMPLING, "seed": seed,
+                       **THINKING, "stream": False}
             meta, message, outcome = self._post(payload, attempt_dir, self._archived(payload, urls, refs))
             meta.update(attempt=number, request_kind=kind, seed=seed, sample_number=sample_number, turn=turn)
             attempts.append({"attempt": number, "kind": kind})
@@ -535,7 +545,7 @@ class Selector:
                 kind = "retry"
                 continue
             transport = 0
-            if meta.get("model") != MODEL:
+            if meta.get("model") != self.request_model:
                 meta["status"] = "model_mismatch"
                 attempts[-1]["status"] = meta["status"]
                 _write(attempt_dir / "check.json", meta)
