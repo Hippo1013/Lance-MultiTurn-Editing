@@ -2,7 +2,7 @@
 
 以下为从 exp0 发布基准继承的实现文档，[阶段快照](exp0-status.md)及其中的路径、端口属于该历史版本。exp1 的当前方案和规则从 UMM 工作区的 exp1 导航进入。完整图像、数值产物、裁判首答与清单留服务器。
 
-exp1 新增：[Lance 预实验运行与验收](exp1-lance-run.md)。
+exp1 新增：[Lance 预实验运行与验收](exp1-lance-run.md)、[评分管线](exp1-scoring.md)（Lance 与 BAGEL 共用）。
 
 ## 注意力研究
 
