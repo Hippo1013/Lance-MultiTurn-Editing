@@ -294,6 +294,25 @@ class SummaryTest(unittest.TestCase):
         self.assertLessEqual(low, high)
 
 
+class AddGroupTest(unittest.TestCase):
+    def test_add_group_updates_frozen_config(self):
+        from lance_mice.exp1_scoring import runner
+        from lance_mice.exp1_scoring.common import sha256_file, write_json
+
+        with tempfile.TemporaryDirectory() as temp:
+            run = Path(temp)
+            write_json(run / "config.json", runner.default_config(run, ["L-base"]))
+            write_json(run / "frozen.json", {"config_sha256": sha256_file(run / "config.json")})
+            record = runner.add_group(run, "L-vae-a1.2", "lance", "/x/lance_vae_run")
+            frozen = read_json(run / "frozen.json")
+            self.assertEqual(frozen["config_sha256"], sha256_file(run / "config.json"))
+            self.assertEqual(frozen["config_history"][0]["added_group"], "L-vae-a1.2")
+            self.assertEqual(read_json(run / "config.json")["groups"]["L-vae-a1.2"]["run"], "/x/lance_vae_run")
+            self.assertEqual(record["model"], "lance")
+            with self.assertRaises(RuntimeError):
+                runner.add_group(run, "L-vae-a1.2", "lance", "/x")
+
+
 class LoaderTest(unittest.TestCase):
     def test_load_functions_reports_missing(self):
         with tempfile.TemporaryDirectory() as temp:

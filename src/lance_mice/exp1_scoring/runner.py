@@ -120,6 +120,31 @@ def model_lock(config):
     return lock
 
 
+def add_group(run, name, model, inference_run):
+    """Append a new group (e.g. the later VAE-only groups) without touching anything already frozen."""
+    run = Path(run)
+    if model not in BASELINES:
+        raise RuntimeError(f"Unknown model {model}; expected one of {sorted(BASELINES)}")
+    with file_lock(run / "control" / "prepare.lock"):
+        config = read_json(run / "config.json")
+        if name in config["groups"]:
+            raise RuntimeError(f"Group {name} already configured")
+        config["groups"][name] = {"model": model, "run": str(inference_run)}
+        write_json(run / "config.json", config)
+        record = {"time": utc(), "added_group": name, "model": model, "run": str(inference_run),
+                  "config_sha256": sha256_file(run / "config.json")}
+        frozen = run / "frozen.json"
+        if frozen.exists():
+            state = read_json(frozen)
+            state.setdefault("config_history", []).append({"previous_sha256": state["config_sha256"], **record})
+            state["config_sha256"] = record["config_sha256"]
+            write_json(frozen, state)
+        from .common import append_jsonl
+
+        append_jsonl(run / "config-changes.jsonl", record)
+    return record
+
+
 def task_id(group, session):
     return f"{group}/{session['dataset']}/{session['id']}"
 

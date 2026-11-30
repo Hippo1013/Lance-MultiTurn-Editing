@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""exp1 scoring: init | prepare | qa-bank | run | status | validate | summarize.
+"""exp1 scoring: init | add-group | prepare | qa-bank | run | status | validate | summarize.
 
 See docs/exp1-scoring.md for the protocol, operating procedure and acceptance.
 """
@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     commands = {}
-    for name in ("init", "prepare", "qa-bank", "run", "status", "validate", "summarize"):
+    for name in ("init", "add-group", "prepare", "qa-bank", "run", "status", "validate", "summarize"):
         commands[name] = sub.add_parser(name)
         commands[name].add_argument("--run", type=Path, required=True)
     p = commands["init"]
@@ -30,6 +30,10 @@ def main():
     p.add_argument("--min-interval", type=float, default=0.0, help="Seconds between judge request starts (run-wide)")
     p.add_argument("--allow-unvalidated-inference", action="store_true",
                    help="Tests only: prepare sessions whose images exist before inference validation passed")
+    p = commands["add-group"]
+    p.add_argument("--name", required=True, help="e.g. L-vae-a1.2")
+    p.add_argument("--model", required=True, choices=["lance", "bagel"])
+    p.add_argument("--inference-run", type=Path, required=True, help="Inference run directory holding results/<group>/")
     commands["prepare"].add_argument("--skip-pixel-check", action="store_true")
     commands["qa-bank"].add_argument("--scope", choices=["subset", "all"], default="all",
                                      help="all = every Omni turn of the 200-session selection (formal)")
@@ -54,6 +58,8 @@ def main():
         config["require_inference_validation"] = not args.allow_unvalidated_inference
         write_json(path, config)
         print(json.dumps({"config": str(path)}, ensure_ascii=False))
+    elif args.command == "add-group":
+        print(json.dumps(runner.add_group(args.run, args.name, args.model, args.inference_run), ensure_ascii=False))
     elif args.command == "prepare":
         print(json.dumps(runner.prepare(args.run, verify_pixels=not args.skip_pixel_check), ensure_ascii=False, indent=2))
     elif args.command == "qa-bank":

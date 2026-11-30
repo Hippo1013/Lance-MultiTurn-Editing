@@ -5,7 +5,7 @@
 ## 范围
 
 - **会话**：`first-half-100.json` 的 100 个会话、346 轮。MSE 25 个、125 轮；MICE 25 个（CM 12、CU 13）、75 轮；OCCUR 25 个、76 轮；Omni 25 个、70 轮。
-- **组**：Lance 的 `L-base`、`L-vit-a1.2/1.5/2`、`L-both-a1.2/1.5/2`，BAGEL 的同名 `B-*` 七组。`prepare` 只为推理 `validation.json` 已通过的组建立任务；BAGEL 跑完后重跑 `prepare` 即可补入，已建任务不变。仅 VAE 组以后在配置中追加。
+- **组**：Lance 的 `L-base`、`L-vit-a1.2/1.5/2`、`L-both-a1.2/1.5/2`，BAGEL 的同名 `B-*` 七组。`prepare` 只为推理 `validation.json` 已通过的组建立任务；BAGEL 跑完后重跑 `prepare` 即可补入，已建任务不变。仅 VAE 组在各自推理目录验收后用 `add-group` 追加，再 `prepare`；这次配置变更记入 `frozen.json` 的 `config_history` 和 `config-changes.jsonl`。
 - **机器**：A100。裁判走百炼 API；MICE 检测与一致性、Omni 与 OCCUR 的图像指标占一张卡（`metric_gpu_uuid`）。
 
 ## 协议
@@ -110,6 +110,7 @@ GPU=<空闲卡 UUID>
 
 $PY -B scripts/exp1_scoring.py init --run $RUN --gpu-uuid $GPU   # 只做一次；配置在 prepare 时冻结
 $PY -B scripts/exp1_scoring.py prepare --run $RUN                # 为推理已验收的组建任务；可重复执行
+$PY -B scripts/exp1_scoring.py add-group --run $RUN --name L-vae-a1.2 --model lance --inference-run <仅VAE推理目录>   # 追加组
 $PY -B scripts/exp1_scoring.py qa-bank --run $RUN                # Omni QA 库，生成一次后冻结
 $PY -B scripts/exp1_scoring.py run --run $RUN --judge-workers 8 --mice-workers 2 --metric-workers 1
 $PY -B scripts/exp1_scoring.py status --run $RUN
