@@ -9,6 +9,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from lance_mice.exp1_scoring import judge, sources, summary
 from lance_mice.exp1_scoring.common import load_functions, read_json
@@ -89,7 +90,7 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(judge.response_text("/chat/completions", body), "yes")
             self.assertEqual(len(backend.requests), 3)
             sent = backend.requests[-1]["body"]
-            self.assertEqual(sent["model"], "qwen3.8-27b")
+            self.assertEqual(sent["model"], "qwen3.8-flash")
             self.assertIs(sent["enable_thinking"], False)
             self.assertEqual(sent["temperature"], 0.6)
             self.assertEqual(backend.requests[-1]["auth"], "Bearer sk-test")
@@ -311,6 +312,41 @@ class AddGroupTest(unittest.TestCase):
             self.assertEqual(record["model"], "lance")
             with self.assertRaises(RuntimeError):
                 runner.add_group(run, "L-vae-a1.2", "lance", "/x")
+
+
+class QABankTest(unittest.TestCase):
+    def test_qa_bank_uses_its_generation_model_and_supports_legacy_config(self):
+        from lance_mice.exp1_scoring import runner
+        from lance_mice.exp1_scoring.common import write_json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for legacy in (False, True):
+                with self.subTest(legacy=legacy):
+                    run = Path(tmp) / ("legacy" if legacy else "current")
+                    config = runner.default_config(run)
+                    self.assertEqual(config["judge"]["model"], "qwen3.8-flash")
+                    if legacy:
+                        del config["omni_qa_generation_model"]
+                        config["judge"]["model"] = "qwen3.8-27b"
+                    write_json(run / "config.json", config)
+                    write_json(run / "sessions.json", {"sessions": [
+                        {"dataset": "omni", "session_id": "omni/example", "turns": 1,
+                         "instructions": ["Add a star."]},
+                    ]})
+
+                    with patch.object(sources, "omni_qa_generate", return_value=[
+                        {"question": "Is there a star?", "correct_answer": "yes"},
+                    ]) as generate:
+                        outcome = runner.qa_bank(run)
+                        self.assertEqual(outcome, {"status": "frozen", "entries": 1})
+                        ctx = generate.call_args.args[0]
+                        self.assertEqual(ctx.config["judge"]["model"], "qwen3.8-27b")
+                        request, _ = ctx.ledger.client.prepare("/chat/completions", {"model": "upstream"})
+                        self.assertEqual(request["model"], "qwen3.8-27b")
+                        self.assertEqual(read_json(run / "qa-bank" / "bank.json")["model"], "qwen3.8-27b")
+                        self.assertEqual(runner.qa_bank(run), outcome)
+                        generate.assert_called_once()
+                    self.assertEqual(read_json(run / "config.json"), config)
 
 
 class LoaderTest(unittest.TestCase):

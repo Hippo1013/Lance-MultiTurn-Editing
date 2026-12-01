@@ -21,9 +21,9 @@
   | Omni | Young-2000/OmniIIEBench `d957aea` | `dataset_construction/QA_generation.py`、`evaluation/evaluate.py` 与 `metrics_utils.py` |
   | OCCUR | anonymous745961852-cloud/implicit-preservation-editing `e3d0eaf` | `evaluation/run_detection.py`、`run_segmentation.py`、`run_eval_vc.py` 与 `occur_eval/` |
 
-- **裁判**：百炼北京区 OpenAI 兼容接口，模型 `qwen3.8-27b`，与选择器同一模型；密钥文件 `/home/chs/.config/dashscope/scoring_exp1_api_key`（0600）。传输层只做三处适配，逐请求记入 `receipt.json` 的 `adaptations`：
-  - 显式发送 `enable_thinking=false`。百炼对该模型默认开启思考，2026-12-01 实测不传时产生思考 token，传 false 时为 0。
-  - 模型 ID 改为 `qwen3.8-27b`。
+- **裁判**：百炼北京区 OpenAI 兼容接口，正式判分模型为 `qwen3.8-flash`，从 `config.json` 的 `judge.model` 读取。密钥文件为 `/home/chs/.config/dashscope/scoring_exp1_api_key`（0600）。传输层做三处适配，逐请求记入 `receipt.json` 的 `adaptations`：
+  - 显式发送 `enable_thinking=false`。2026-12-01 的 27B 试跑中，不传时产生思考 token，传 false 时为 0。
+  - 按配置发送模型 ID。Omni 出题从 `omni_qa_generation_model` 读取，默认使用 `qwen3.8-27b`。旧配置中的题库生成沿用其 `judge.model`。
   - 单张图超过 1,048,576 像素时按 LANCZOS 等比缩到上限内，规则与 exp0 裁判服务端及 exp1 选择器相同；未超限的图字节不变。
 - **原生请求接口**：MSE 原生使用 Responses 接口，百炼支持，照原样发送；其余来源使用 Chat Completions。
 - **未得到回答的请求**：429、5xx、超时、断线时等待后重发，次数和每次结果都留档。这类请求没有首答，重发不算追加裁判或第二票。401／402／403 或欠费、密钥错误时写 `control/FATAL_API`，整个运行停止发起新请求。内容审核拒绝记为 `provider_refused`，单独列出，不记分。
@@ -100,7 +100,7 @@ YOLO-World 的文本编码器使用本机已校验的 OpenAI CLIP ViT-B/32，`YO
 | 汇总与配对比较 | `src/lance_mice/exp1_scoring/summary.py` |
 | CPU 测试 | `tests/test_exp1_scoring.py` |
 
-以下命令均在 A100 上执行：
+以下命令均在 A100 上执行。两个 exp1 仓库并列部署时，BAGEL 仓库的 `scripts/exp1_scoring.py` 提供相同的命令行入口，调用本仓库的实现。
 
 ```bash
 cd /home/chs/umm_image_edit/exp1/Lance-MultiTurn-Editing
@@ -153,7 +153,7 @@ $PY -B scripts/exp1_scoring.py summarize --run $RUN
 
 ## 试跑记录
 
-2026-12-01 在 A100 GPU7 上试跑，开发副本与全部试跑目录在 `/home/chs/umm_image_edit/tmp/exp1_scoring_build/`，保留供审阅，结果不作为实验数据。
+2026-12-01 在 A100 GPU7 上使用 `qwen3.8-27b` 试跑，开发副本与全部试跑目录在 `/home/chs/umm_image_edit/tmp/exp1_scoring_build/`，保留供审阅，结果不作为实验数据。
 
 - **离线测试**：`tests/test_exp1_scoring.py` 16 项通过，覆盖以下内容：
   - 429／5xx 重发，以及 `enable_thinking`、模型 ID 和密钥头的发送；

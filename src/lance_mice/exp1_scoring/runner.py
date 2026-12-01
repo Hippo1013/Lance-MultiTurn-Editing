@@ -70,6 +70,7 @@ def default_config(run, groups=None):
         "models": dict(DEFAULT_MODELS),
         "envs": dict(ENVS),
         "judge": dict(DEFAULT_JUDGE),
+        "omni_qa_generation_model": "qwen3.8-27b",
         "metric_gpu_uuid": None,
         "detector_port": 38591,
         "detector_url": "http://127.0.0.1:38591",
@@ -238,7 +239,9 @@ def qa_bank(run, scope="subset"):
     else:
         sessions = [s for s in build_sessions(config["data"], run, subset_only=False) if s["dataset"] == "omni"]
     entries, failures = {}, []
-    client = JudgeClient(config["judge"], run)
+    qa_model = config.get("omni_qa_generation_model", config["judge"]["model"])
+    qa_config = {**config, "judge": {**config["judge"], "model": qa_model}}
+    client = JudgeClient(qa_config["judge"], run)
     for session in sessions:
         for t, instruction in enumerate(session["instructions"], 1):
             key = f"{session['session_id']}#{t}"
@@ -246,7 +249,7 @@ def qa_bank(run, scope="subset"):
             if (folder / "qa.json").exists():
                 entries[key] = read_json(folder / "qa.json")
                 continue
-            ctx = SimpleNamespace(sources=Path(config["sources_root"]), config=config, stage_dir=folder,
+            ctx = SimpleNamespace(sources=Path(config["sources_root"]), config=qa_config, stage_dir=folder,
                                   ledger=Ledger(folder / "requests", client, run / "blobs"), detector_failures=[])
             folder.mkdir(parents=True, exist_ok=True)
             try:
@@ -267,7 +270,7 @@ def qa_bank(run, scope="subset"):
     if failures or len(entries) != expected:
         write_json(bank_dir / "failures.json", {"failures": failures, "expected": expected, "have": len(entries)})
         return {"status": "incomplete", "entries": len(entries), "expected": expected, "failures": len(failures)}
-    write_json(bank_dir / "bank.json", {"scope": scope, "created_utc": utc(), "model": config["judge"]["model"],
+    write_json(bank_dir / "bank.json", {"scope": scope, "created_utc": utc(), "model": qa_model,
                                         "source": "omni dataset_construction/QA_generation.py call_llm_api",
                                         "entries": entries})
     write_json(bank_dir / "bank-identity.json", {"sha256": sha256_file(bank_dir / "bank.json"), "entries": len(entries)})

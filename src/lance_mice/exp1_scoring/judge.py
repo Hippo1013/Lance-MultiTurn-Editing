@@ -6,7 +6,7 @@ and call counts. This module only replaces where their HTTP requests go:
 * ``Ledger.call`` stores every native request, replays a stored answer for an
   identical request when a task is resumed, and otherwise sends it once.
 * ``JudgeClient`` adds what the hosted backend needs: the model id, an explicit
-  ``enable_thinking=false`` (DashScope defaults qwen3.8-27b to thinking), and a
+  ``enable_thinking=false`` (both models default to thinking on DashScope), and a
   downscale of images above 1,048,576 pixels (the exp0 judge server cap, also
   used by the exp1 selector). Requests that got no answer (429, 5xx, timeouts,
   dropped connections) are sent again; these are transport retries, never an
@@ -37,7 +37,7 @@ JUDGE_BASE = "http://exp1-judge.invalid/v1"
 DEFAULT_JUDGE = {
     "provider": "dashscope",
     "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "model": "qwen3.8-27b",
+    "model": "qwen3.8-flash",
     "key_file": "/home/chs/.config/dashscope/scoring_exp1_api_key",
     "extra_body": {"enable_thinking": False},
     "max_pixels": 1_048_576,
