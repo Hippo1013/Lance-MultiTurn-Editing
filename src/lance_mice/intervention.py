@@ -18,7 +18,7 @@ VERSION = 'positive-target-logit-bias-v1'
 
 @dataclass(frozen=True)
 class InterventionConfig:
-    objects: tuple[str, ...]
+    objects: tuple[str, ...] = ()
     alpha: float = 2.0
     steps: tuple[int, ...] | None = None
     layers: tuple[int, ...] | None = None
@@ -26,6 +26,7 @@ class InterventionConfig:
     layer_heads: tuple[tuple[int, int], ...] | None = None
     query_chunk: int = 64
     recompute_noop: bool = False
+    focus: dict | None = None
 
     @classmethod
     def parse(cls, value):
@@ -38,8 +39,8 @@ class InterventionConfig:
         return cls(**value)
 
     def __post_init__(self):
-        if not self.objects or len(set(self.objects)) != len(self.objects):
-            raise ValueError('Nonempty distinct objects required')
+        if bool(self.objects) == (self.focus is not None) or len(set(self.objects)) != len(self.objects):
+            raise ValueError('Select either distinct objects or a resolved focus plan')
         if any(not isinstance(x, str) or len(x) < 2 or x[0] not in 'TI'
                or not x[1:].isdigit() or (x[0] == 'T' and int(x[1:]) < 1)
                or x != x[0] + str(int(x[1:])) for x in self.objects):
@@ -127,7 +128,12 @@ class AttentionIntervention:
         self.bagel, self.steps = bagel, steps
         self.marker_tokens, self.target_tokens = marker_tokens, target_tokens
         self.layout = region_layout(trace, context_tokens, marker_tokens, target_tokens)
-        self.keys, self.object_counts = object_keys(self.layout, self.config.objects)
+        self.focus_mapping = None
+        if self.config.focus is not None:
+            from .focus import focus_keys
+            self.keys, self.object_counts, self.focus_mapping = focus_keys(trace, self.config.focus)
+        else:
+            self.keys, self.object_counts = object_keys(self.layout, self.config.objects)
         self.layers = sorted((m.layer_idx, m.attn_noncausal_local) for m in bagel.modules()
                              if hasattr(m, '_forward_gen') and hasattr(m, 'attn_noncausal_local'))
         if [i for i, _ in self.layers] != list(range(bagel.config.llm_config.num_hidden_layers)):
@@ -207,8 +213,18 @@ class AttentionIntervention:
             raise ValueError('Missing step/layer coverage')
         if {(r['step'], r['layer']) for r in self.rows} != expected:
             raise ValueError('Intervention selector coverage mismatch')
-        return {'version': VERSION, 'config': asdict(self.config), 'branch': 'positive',
+        evidence = {'version': VERSION, 'config': asdict(self.config), 'branch': 'positive',
                 'key_positions': self.keys.tolist(), 'object_token_counts': self.object_counts,
                 'target_query_count': self.target_tokens, 'visited_positions': len(self.visited),
                 'selected_positions': len(expected), 'rows': self.rows,
                 'unselected_output_exact': True, 'status': 'passed'}
+        if self.focus_mapping is not None:
+            # Keep scalar summaries, not per-step attention arrays, for focus runs.
+            stats = [s for row in self.rows for s in row.get('stats', [])]
+            evidence['summary'] = (dict(mean_pre_mass=float(np.mean([s[0] for s in stats])),
+                mean_post_mass=float(np.mean([s[1] for s in stats])),
+                max_formula_error=max(s[2] for s in stats), max_normalization_error=max(s[3] for s in stats),
+                max_output_delta=max(r.get('output_delta_max', 0.) for r in self.rows)) if stats else {'bypassed': True})
+            evidence['focus_mapping'] = self.focus_mapping
+            evidence.pop('rows')
+        return evidence

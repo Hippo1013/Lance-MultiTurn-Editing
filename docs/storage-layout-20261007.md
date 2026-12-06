@@ -1,27 +1,34 @@
 # 实验资产存储布局
 
-## 存储职责
+## 公共工作目录
 
-用户于2026-10-07确认：所有实验产物保存在服务器，本地只维护思路、方案、结论和必要位置说明。两机实验源码、环境、工具、运行状态及产物的实体文件均应位于各自 `/home/chs`；两机共用的模型权重和原始数据集可以长期存放于公共资源目录，并允许由/home/chs/model、dataset引用；实验源码、环境、工具和产物不得通过软链接转存公共盘。
+两机统一使用 `/media/datasets/lihaoran/chs/umm_image_edit`。源码、环境、工具、模型、数据和实验产物均存放在此公共根目录；后续任务不在开发机 `/home` 存放资产。开发机更换不改变这些公共路径，无需复制模型、数据、环境或冻结产物；主机私有入口和进程服务按[双机运行](multi-host-execution.md)重新核对。本地只维护研究方案、结论、必要源码、最终图表与证据入口，完整实验资产不入Git。
 
-## 实验归档位置
-
-| 内容 | 主机与实体位置 |
+| 内容 | 公共目录下的入口 |
 | --- | --- |
-| 六组全量RGB图片与JSON、四组评分、首答缓存、日志、队列、验收 | a800_0：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/sixrun_20261007/experiment` |
-| Attention原件及各机生成断点 | receipt记录的生产机：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/sixrun_20261007/<run>/run/` |
-| 冻结runtime | 两机：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/sixrun_20261007_tokenregion_v3` |
-| 迁移证据及路径映射 | a800_0项目：`outputs/sixrun_20261007/storage_migration/`，`locations.json`映射历史路径 |
-| 模型、数据、环境和EdiVal工具 | 各机：`/home/chs/model`、`dataset`、`conda/envs`、`tools/EdiVal` |
+| Lance开发目录与实验导航 | `exp0_attention/Lance-infer-on-EdiVal/DIRECTORY.md` |
+| 六组全量图像、评分、首答、队列与验收 | `exp0_attention/Lance-infer-on-EdiVal/outputs/sixrun_20261007/experiment/` |
+| 各任务图像、评分与实验分片 | `exp0_attention/Lance-infer-on-EdiVal/outputs/`中原批次目录 |
+| 冻结runtime | `exp0_attention/Lance-infer-on-EdiVal/runtime/` |
+| 来源不同的同名内容 | `variants/a800_1/`；同名异内容保留来源，禁止按时间覆盖 |
+| 模型、原始数据与环境 | `model/`、`dataset/`、`conda/envs/` |
+| SIGMA／DICE独立项目 | `image-edit-region/` |
+| 查看器与人工评审 | `tools/visualization-viewers/`及其`registry.json` |
+| 样本质量审查与用户选择 | `exp0_attention/sample_quality_review_20261027/` |
+| 代理状态 | `net_proxy/a800_0/`、`net_proxy/a800_1/` |
 
-完整归档复制与递归逐文件比对已通过，迁移后状态查询仍覆盖2644会话7928轮，2698队列项全部completed。1号机六个环境、EdiVal工具、三个benchmark数据集及模型权重的复制与逐文件比对均已通过，六个本机环境的基础导入检查通过，软链接已替换为实体目录。公共实验目录、setup、环境和工具副本均已清理；公共 `chs_umm_shared` 仅保留 `model` 与 `dataset`。两机实验软链接检查通过，90项冻结源码及归档审计证据hash一致，迁移临时目录已清理。完成记录位于0号机 `outputs/sixrun_20261007/storage_migration/completion.json`。
+历史attention原始数组、逐步记录及派生NPZ缓存不再保留；现有报告、图表和汇总统计仍保留。原始JSON中的attention路径属于历史引用，不表示对应数组当前仍存在；重新计算需要独立的新采集任务。
 
-## 历史证据身份
+## 历史路径
 
-迁移不改写原始JSON、日志、冻结源码中的历史绝对路径，不改变SHA256、fingerprint或首次裁判回答。读取指向原公共实验根目录的路径时，通过外部 `locations.json` 将前缀映射到0号机的新归档。Attention receipt中的主机与 `/home/chs` 路径未变。旧公共实验根目录不保留软链接；历史共享队列方案只作归档，不作为后续新实验的存储设计。
+A800 的历史路径 `/home/chs/<相对路径>` 和迁移前的 `/media/datasets/lihaoran/chs/<相对路径>`，当前对应 `/media/datasets/lihaoran/chs/umm_image_edit/<相对路径>`。历史日志、回执、清单和冻结源码中的路径保留原样；历史命令不能直接视为现用入口，应先核对当前路径；查看器应先查阅 `tools/visualization-viewers/registry.json`。A800 的 `legacy-exec` 只供部分既有历史查看器进程使用，不代表旧路径在系统中可直接访问；A100 的迁移目录不保留旧路径兼容链接。
 
-## 服务器原有资产
+## 实验身份与并行边界
 
-用户明确将Burn、网络代理、monitor、watch_dog及其既有环境、缓存和运行目录排除在本次实验迁移之外：保留原位置与配置。公共盘长期共用的模型权重和原始数据集同样允许保留；实验生成的数据与产物不属于基础资源例外。
+原始JSON、日志、冻结源码与首次回答保留原字节，历史绝对路径不作批量替换。读取历史产物时使用上述路径映射，部分 A800 历史查看器使用专用运行入口；SHA256、fingerprint、首次裁判回答和来源主机仍表示原实验身份。相同内容只保留一份实体，不同实验分片在原相对目录下互补；同名异内容通过来源目录分别定位，不把两次独立实验结果合成一次实验。
 
-本次已经复制到1号机的权重和数据集按用户确认保留；公共资源目录 `/media/damoxing/tangzecong/chs_umm_shared/model` 与 `dataset` 也保留供今后两机共用，不需要再次复制资源。本机实体副本是本次迁移结果，不作为以后必须复制权重的规则。
+共享路径不表示进程、GPU、回环端口或机器状态共享。两机并行任务必须显式划分worker、日志、锁与输出目录，禁止同时写同一可变文件；GPU重编号、静态分片、跨机互斥及服务写入者见[双机运行](multi-host-execution.md)。EdiVal逐轮输入保持正式阶段前暂停；目录操作不解除任务授权和暂停门槛。
+
+## 公共设施
+
+`/media/damoxing/tangzecong`下既有burn、monitor、watch_dog与其环境继续按设施规则使用。代理的配置、缓存和日志按机器隔离；私有订阅与凭据不进入公开文档或Git。旧证据中的路径只用于追溯，不作为新任务的默认工作目录。

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多轮编辑候选审查</title>
+<style>
+  :root { color-scheme: light; font-family: "Inter", "PingFang SC", system-ui, sans-serif; color: #172620; background: #eef0e9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  button, input, select { font: inherit; }
+  button, select { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible { outline: 3px solid #208565; outline-offset: 2px; }
+  .wrap { width: min(1320px, calc(100% - 48px)); margin: 0 auto; }
+  header { background: #172f25; color: #f3f8ef; padding: 31px 0 26px; }
+  .heading, .toolbar, .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: clamp(26px, 3.4vw, 40px); letter-spacing: -.04em; margin: 0; }
+  h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  p { margin: 0; }
+  .counts { color: #c8ded0; font-size: 14px; }
+  .toolbar { justify-content: flex-start; margin: 23px 0 12px; }
+  input, select, .control { color: inherit; background: #fcfdf9; border: 1px solid #b6c6ba; border-radius: 6px; padding: 9px 11px; }
+  input { flex: 1; min-width: 200px; }
+  details.method { font-size: 13px; color: #42574b; line-height: 1.7; margin-bottom: 14px; }
+  summary { cursor: pointer; }
+  details.method p { margin-top: 6px; max-width: 85ch; }
+  .pagination { font-size: 14px; color: #42574b; margin: 13px 0; }
+  .pages { display: flex; align-items: center; gap: 10px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 17px; align-items: start; }
+  article { background: #fcfdf9; border: 1px solid #ccd6ca; border-radius: 10px; overflow: hidden; }
+  article.excluded { border-color: #c59b6e; }
+  .photo { display: block; width: 100%; padding: 0; border: 0; background: #e0e5dd; }
+  .photo img { display: block; width: 100%; height: 245px; object-fit: contain; }
+  .body { padding: 17px; }
+  .identity { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+  .meta { font-size: 12px; color: #476256; margin-bottom: 3px; }
+  .excluded .meta, .excluded .total { color: #87501d; }
+  .total { font-size: 28px; line-height: 1; font-weight: 700; color: #205c43; font-variant-numeric: tabular-nums; text-align: right; }
+  .total small { font-size: 12px; color: #48645a; }
+  .quality { margin: 0 0 14px; display: grid; grid-template-columns: 1fr 78px 35px; gap: 3px 10px; align-items: center; font-size: 12px; color: #304c3f; }
+  progress { appearance: none; width: 100%; height: 5px; border-radius: 6px; border: 0; color: #367659; background: #dfe8df; }
+  progress::-webkit-progress-bar { background: #dfe8df; border-radius: 6px; }
+  progress::-webkit-progress-value { background: #367659; border-radius: 6px; }
+  progress::-moz-progress-bar { background: #367659; border-radius: 6px; }
+  .score-value { text-align: right; font-variant-numeric: tabular-nums; }
+  .note, .dependency, .instructions { font-size: 13px; line-height: 1.62; overflow-wrap: anywhere; }
+  .dependency { background: #edf3e9; border-left: 2px solid #588068; margin-top: 11px; padding: 8px 9px; }
+  .dependency p + p { margin-top: 4px; }
+  .instructions { margin-top: 12px; }
+  .instructions summary { color: #215d46; }
+  .instructions .original { margin-top: 8px; color: #476256; }
+  .instructions ol { margin: 7px 0 0; padding-left: 22px; }
+  .instructions li + li { margin-top: 5px; }
+  dialog { background: #172620; color: #fff; border: 0; border-radius: 9px; padding: 12px; }
+  dialog::backdrop { background: #14241ccf; }
+  dialog img { display: block; max-width: 85vw; max-height: 79vh; margin: 8px auto 0; object-fit: contain; }
+  dialog button { display: block; margin-left: auto; }
+  @media (max-width: 620px) { .wrap { width: calc(100% - 28px); } .photo img { height: 230px; } header { padding: 23px 0; } }
+</style>
+</head>
+<body>
+<header><div class="wrap heading">
+  <h1>多轮编辑候选审查</h1>
+  <p class="counts" id="counts" aria-live="polite"></p>
+</div></header>
+<main class="wrap">
+  <div class="toolbar">
+    <select id="bench" aria-label="数据集"><option value="">全部数据集</option><option value="MICE">MICE</option><option value="OCCUR">OCCUR-Bench</option></select>
+    <select id="group" aria-label="任务类别"><option value="">全部任务类别</option></select>
+    <select id="eligibility" aria-label="候选范围"><option value="eligible">合格候选</option><option value="all">各类前 50（含待审条目）</option><option value="excluded">待审条目</option></select>
+    <select id="strength" aria-label="历史依赖程度"><option value="">全部历史依赖</option><option value="likely">明确</option><option value="moderate">可能</option><option value="weak">较弱</option></select>
+    <input type="search" id="query" placeholder="搜索编号、指令或审查理由" aria-label="搜索编号、指令或审查理由">
+    <select id="order" aria-label="排序"><option value="score">质量分降序</option><option value="id">样本编号</option></select>
+  </div>
+  <details class="method">
+    <summary>评分与轮次说明</summary>
+    <p>五项分为人工题目质量分。各任务类别按质量排序，合格候选不足 50 时，剩余名额保留为“待审”，卡片写明问题。历史依赖指向 Tn（第 n 轮指令）、I0（原图）或 In（第 n 轮图像）。OCCUR-Bench 的恢复依据来自题面和原始恢复标注。</p>
+  </details>
+  <div class="pagination">
+    <p id="status" aria-live="polite">正在读取候选</p>
+    <div class="pages"><button id="prev" class="control">上一页</button><span id="page"></span><button id="next" class="control">下一页</button></div>
+  </div>
+  <div class="gallery" id="gallery"></div>
+</main>
+<dialog id="zoom"><button class="control" id="close">关闭</button><img id="detail-image" alt=""></dialog>
+<script>
+  const el = id => document.getElementById(id);
+  const dimensions = [
+    ["alignment", "图文对应", 30], ["clarity", "指代与要求", 20],
+    ["plausibility", "常识合理", 20], ["image_quality", "图像清晰", 15],
+    ["chain_evaluation", "连贯与可评价", 15],
+  ];
+  const labels = {MICE: "MICE", OCCUR: "OCCUR-Bench"};
+  const groupNames = {
+    "MICE:CM": "CM · 跨轮约束", "MICE:CU": "CU · 跨轮指代",
+    "OCCUR:A": "A · 缩小遮挡物", "OCCUR:B": "B · 移动遮挡物",
+    "OCCUR:C": "C · 替换遮挡物", "OCCUR:D": "D · 移除遮挡物",
+    "OCCUR:E": "E · 多物体编辑",
+  };
+  const strengths = {likely: "明确", moderate: "可能", weak: "较弱"};
+  const perPage = 12;
+  let samples = [];
+  let groupStats = {};
+  let page = 0;
+
+  function node(tag, value, className) {
+    const item = document.createElement(tag);
+    if (value != null) item.textContent = value;
+    if (className) item.className = className;
+    return item;
+  }
+
+  function instructionList(turns, language) {
+    const list = node("ol");
+    list.lang = language;
+    for (const turn of turns) list.append(node("li", turn));
+    return list;
+  }
+
+  function card(row) {
+    const excluded = row.eligibility === "excluded";
+    const article = node("article", null, excluded ? "excluded" : null);
+    const imageURL = "/images/" + encodeURIComponent(row.id);
+    const photo = node("button", null, "photo");
+    photo.setAttribute("aria-label", "放大 " + row.id + " 原图");
+    const image = node("img");
+    image.src = imageURL;
+    image.alt = row.id + " 原图";
+    image.loading = "lazy";
+    photo.append(image);
+    photo.addEventListener("click", () => {
+      el("detail-image").src = imageURL;
+      el("detail-image").alt = image.alt;
+      el("zoom").showModal();
+    });
+    const body = node("div", null, "body");
+    const identity = node("div", null, "identity");
+    const title = node("div");
+    const task = groupNames[row.dataset + ":" + row.group] ?? row.group;
+    title.append(node("p", [labels[row.dataset], task, "第 " + row.rank + " 位", row.instructions.length + " 轮", excluded ? "待审" : "合格"].join(" · "), "meta"), node("h2", row.id));
+    const total = node("div", row.score, "total");
+    total.append(node("small", "/100"));
+    identity.append(title, total);
+    const scores = node("div", null, "quality");
+    for (const [key, label, max] of dimensions) {
+      const progress = node("progress");
+      progress.max = max;
+      progress.value = row.scores[key];
+      progress.setAttribute("aria-label", label);
+      scores.append(node("span", label), progress, node("span", row.scores[key] + "/" + max, "score-value"));
+    }
+    const dependency = node("div", null, "dependency");
+    dependency.append(node("strong", "历史依赖 · " + (strengths[row.strength] ?? "待核对")));
+    for (const record of row.dependencies) {
+      dependency.append(node("p", "T" + record.turn + " ← " + record.source + " · " + record.information));
+    }
+    if (!row.dependencies.length) dependency.append(node("p", "暂无明确的跨轮依据"));
+    const detail = node("details", null, "instructions");
+    if (row.instructions_zh) {
+      const original = node("details", null, "original");
+      original.append(node("summary", "英文原文"), instructionList(row.instructions, "en"));
+      detail.append(node("summary", "逐轮指令（中文）"), instructionList(row.instructions_zh, "zh-CN"), original);
+    } else {
+      detail.append(node("summary", "逐轮原始指令"), instructionList(row.instructions, "en"));
+    }
+    body.append(identity, scores, node("p", row.note, "note"), dependency, detail);
+    article.append(photo, body);
+    return article;
+  }
+
+  function setGroups() {
+    el("group").replaceChildren(new Option("全部任务类别", ""));
+    const data = el("bench").value;
+    const groups = new Map();
+    for (const s of samples) {
+      if (data && data !== s.dataset) continue;
+      const key = s.dataset + ":" + s.group;
+      const group = groupNames[key] ?? s.group;
+      const count = groupStats[key]?.recommended ?? 0;
+      groups.set(key, labels[s.dataset] + " · " + group + "（" + count + "/50）");
+    }
+    for (const [key, label] of [...groups].sort()) el("group").add(new Option(label, key));
+  }
+
+  function render() {
+    const bench = el("bench").value;
+    const group = el("group").value;
+    const eligibility = el("eligibility").value;
+    const strength = el("strength").value;
+    const query = el("query").value.toLowerCase().trim();
+    const rows = samples.filter(s => (!bench || s.dataset === bench)
+      && (!group || s.dataset + ":" + s.group === group)
+      && (eligibility === "all" || s.eligibility === eligibility)
+      && (!strength || s.strength === strength)
+      && (!query || [s.id, s.note, ...s.instructions, ...(s.instructions_zh ?? []), ...s.dependencies.map(d => d.information)].join(" ").toLowerCase().includes(query)));
+    if (el("order").value === "id") rows.sort((a, b) => a.id.localeCompare(b.id));
+    else rows.sort((a, b) => group ? a.rank - b.rank : b.score - a.score || a.rank - b.rank || a.id.localeCompare(b.id));
+    const pages = Math.max(1, Math.ceil(rows.length / perPage));
+    page = Math.max(0, Math.min(page, pages - 1));
+    el("status").textContent = rows.length + " 个会话";
+    el("page").textContent = (page + 1) + " / " + pages;
+    el("prev").disabled = page === 0;
+    el("next").disabled = page + 1 >= pages;
+    el("gallery").replaceChildren(...rows.slice(page * perPage, (page + 1) * perPage).map(card));
+  }
+
+  el("bench").addEventListener("change", () => { setGroups(); page = 0; render(); });
+  for (const id of ["group", "strength", "eligibility", "query", "order"]) el(id).addEventListener("input", () => { page = 0; render(); });
+  el("prev").addEventListener("click", () => { page--; render(); });
+  el("next").addEventListener("click", () => { page++; render(); });
+  el("close").addEventListener("click", () => el("zoom").close());
+  el("zoom").addEventListener("click", event => { if (event.target === el("zoom")) el("zoom").close(); });
+  fetch("/api/candidates").then(response => {
+    if (!response.ok) throw new Error("候选接口暂不可用");
+    return response.json();
+  }).then(data => {
+    samples = data.samples;
+    groupStats = data.groups;
+    el("counts").textContent = Object.entries(data.counts).map(([key, count]) => labels[key] + " " + (data.recommended[key] ?? 0) + " 合格 / " + count + " 审核").join(" · ");
+    setGroups();
+    render();
+  }).catch(error => { el("status").textContent = error.message; });
+</script>
+</body>
+</html>

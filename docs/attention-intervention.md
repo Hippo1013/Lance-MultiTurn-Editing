@@ -30,9 +30,9 @@ image, metadata = backend.edit(
 
 2026-10-19实现直接运行于0号机，实际实例为 `aibox-r61097f954fe-7d74d99d65-rm9bf`。新运行目录为 `/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/intervention_20261019_v1`，基于已冻结的 `edival_semantic_20261009_v2_r2/src`，仅覆盖本次新增/修改的三个实现模块，并加入测试及小批量脚本；未覆盖服务器已有开发工作树。
 
-完整证据根目录为 `/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/intervention_pilot/20261019_v1`。会话为 `edival/0`、`edival/2`；GPU0执行18次、GPU1执行10次。`plan.json` 在运行前固定选择和配置，`runtime_manifest.json` 绑定全部运行源码，`environment.json` 记录依赖版本，两个 `shard*/` 保存首次PNG和JSON回执；`validation.json` 由独立验收阶段重读产物并生成。全部原始证据留服务器。
+完整证据根目录为 `/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/outputs/intervention_pilot/20261019_v1`。会话为 `edival/0`、`edival/2`；GPU0执行18次、GPU1执行10次。`plan.json` 在运行前固定选择和配置，`runtime_manifest.json` 绑定全部运行源码，`environment.json` 记录依赖版本，两个 `shard*/` 保存首次PNG和JSON回执；`validation.json` 由独立验收阶段重读产物并生成。全部原始证据留服务器。
 
-执行入口是 `scripts/validate_intervention_pilot.py` 的 `plan`、`run --shard 0/1`、`validate` 三个动作，均须传 `--output`；新运行必须使用新的输出目录，脚本拒绝覆盖。设置 `PYTHONPATH=<冻结运行目录>/src`，使用 `/home/chs/conda/envs/lance/bin/python`；GPU阶段分别设置 `CUDA_VISIBLE_DEVICES=0/1`，并设置 `LANCE_AUDIT_ALL_LAYERS=1`。GPU启停按工作区约定执行，脚本本身不控制burn。
+执行入口是 `scripts/validate_intervention_pilot.py` 的 `plan`、`run --shard 0/1`、`validate` 三个动作，均须传 `--output`；新运行必须使用新的输出目录，脚本拒绝覆盖。设置 `PYTHONPATH=<冻结运行目录>/src`，使用 `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/lance/bin/python`；GPU阶段分别设置 `CUDA_VISIBLE_DEVICES=0/1`，并设置 `LANCE_AUDIT_ALL_LAYERS=1`。GPU启停按工作区约定执行，脚本本身不控制burn。
 
 ## 验证结果
 
@@ -65,6 +65,6 @@ image, metadata = backend.edit(
 
 全位置alpha=1 FP32对照相对原生基线的RGB平均绝对差为0.5913／0.6451（0—255量纲）。本次小批量的局部干预也保留各自的计算路径对照。该差异作为已有工程事实保留；按用户后续确认，正式整体干预与既有原生结果比较，不单独分离计算路径影响。单次原生生成约5.68秒，全位置干预33.73—34.39秒；PyTorch峰值已分配显存约15.78 GiB。该耗时包含当前严格核验，不能当作优化实现的性能上限。
 
-本次没有新增官方评分、人工图像质量判断或全量矩阵结论；尚未验证完整多轮反馈生成及跨会话统计收益。全量第三轮七对象alpha=2生成与工程验收已完成，直接引用既有原生对照；[运行与最终回执](global-intervention.md)维护全批状态。完整会话的逐轮干预及收益传递实验待该批结果后设计；计算优化需要重新通过数值与基线验收。
+本节小批量验证没有新增官方评分、人工图像质量判断或全量矩阵结论；尚未验证完整多轮反馈生成及跨会话统计收益。全量第三轮七对象alpha=2生成与工程验收已完成，直接引用既有原生对照；[运行与最终回执](global-intervention.md)维护全批状态。整体与局部第三轮结果已完成独立效果验收，见[效果分析](intervention-effects.md)和[局部终态](local-intervention.md#既有批次终态)；完整会话逐轮干预及收益传递实验仍未开展；计算优化需要重新通过数值与基线验收。
 
 终态回执为证据根下 `final_receipt.json`，绑定 `validation.json` 的SHA256 `fcbd8932370512a31cb145e4a637529389d35ef096d63fac0533030b68347065`，并绑定两份测试日志。两GPU实验进程均已退出、每卡各一burn恢复，验收时两卡利用率均为100%；monitor/watch_dog保留原进程及配置。完整产物与首次生成记录保留在服务器，没有覆盖旧结果或进行选择性重采样。

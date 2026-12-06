@@ -1,12 +1,14 @@
 # 生成阶段 attention 观测
 
+历史attention原始数组及派生NPZ缓存已不再保留；下文的文件数、大小和验证描述对应原验收时点。报告、图表、统计和验收记录继续保留；当前资源边界见[存储布局](storage-layout-20261007.md)。
+
 六组实验使用 `src/lance_mice/attention_regions.py`、格式 `target-token-region-stats-v1`；旧实验使用 `src/lance_mice/attention.py`、格式 `target-group-mass-v1`。读取时先检查protocol，不能沿用旧mass字段直接读取新NPZ。使用固定 vLLM-Omni `b742f86136d28423903a1213adde2a62a11067a2`，支持单卡和 DP2，每卡一个完整模型；暂不支持 CFG2 / TP / SP。
 
 ## VAE空间标签的已知缺陷
 
 2026-10-09在EdiVal的1716份原始记录及两机固定版本实现中确认：`PackedAttentionMoT._forward_gen`预填充缓存顺序为`[past, start_marker, end_marker, vae_tokens...]`，`region_layout`却按输入顺序`[start_marker, vae_tokens..., end_marker]`划分空间位置。结束标记因此误入VAE左上格，最后一个真实空间token误入`context_other`，区域边界也有错位。VAE空间图、集中度、VAE组总量及含VAE的整图轨迹不能按预期空间语义解释。ViT的`_forward_und`缓存路径没有同一重排。
 
-原概率和、区域求和与参考softmax检查均共用同一标签，无法发现这个身份错误；通过这些检查不代表缓存身份正确。CPU复现脚本为[scripts/audit_lance_cache_order.py](../scripts/audit_lance_cache_order.py)，诊断任务根为两机`outputs/attention_analysis/edival_region_bias_20261009_v1`。逐token信息没有保存在区域和中，不能通过平移热图精确修复。旧产物与冻结runtime保留，开发版已阻止v1产生新观测。六组共用同一v1实现，其VAE空间观测都存在这一限制；本次只补采与分析EdiVal，其他bench尚未修正。修复实现及后续必需门槛见[语义验收](attention-semantic-validation.md)。
+原概率和、区域求和与参考softmax检查均共用同一标签，无法发现这个身份错误；通过这些检查不代表缓存身份正确。CPU复现脚本为[scripts/audit_lance_cache_order.py](../scripts/audit_lance_cache_order.py)，诊断任务根为两机`outputs/attention_analysis/edival_region_bias_20261009_v1`。逐token信息没有保存在区域和中，不能通过平移热图精确修复。旧产物与冻结runtime保留，开发版已阻止v1产生新观测。六组共用同一v1实现，其VAE空间观测都存在这一限制；EdiVal与ImgEdit已分别补采并完成同口径分析；其余旧六组v1产物仍保留此限制。修复实现及后续必需门槛见[语义验收](attention-semantic-validation.md)。
 
 ## 当前EdiVal观测与验收
 

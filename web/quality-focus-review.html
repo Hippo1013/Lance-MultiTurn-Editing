@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lance · 关注区域</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<header><div class="top"><h1>Lance <span>关注区域</span></h1><div class="alphas" aria-label="干预倍率"><button data-group="alpha2" aria-pressed="false">α = 2</button><button data-group="alpha5" aria-pressed="true">α = 5</button><button data-group="alpha10" aria-pressed="false">α = 10</button></div></div>
+<nav aria-label="样本导航"><select id="dataset" aria-label="数据集"><option value="">全部数据集</option></select><select id="sample" aria-label="样本"></select><div class="pager"><button id="prev" aria-label="上一个样本">←</button><span id="count"></span><button id="next" aria-label="下一个样本">→</button></div></nav>
+</header>
+<main><div class="columns"><h2>原图 · 原指令</h2><div class="right-heading"><h2>关注区域 · 重点文字</h2><select id="focus" aria-label="关注轮次"><option value="auto">逐轮关注</option></select></div><h2 class="baseline baseline-heading">无干涉组</h2></div><div id="status" role="status">正在读取样本…</div><div id="timeline"></div></main>
+<dialog id="lightbox"><button id="close" aria-label="关闭大图">×</button><div id="large"></div></dialog>
+</body></html>

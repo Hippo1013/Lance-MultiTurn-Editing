@@ -8,7 +8,7 @@
 
 ## 路径与复现入口
 
-项目根`/home/chs/exp0_attention/Lance-infer-on-EdiVal`。修正观测根`outputs/attention_recollection/imgedit_semantic_20261012_v1`，分片派生根`outputs/attention_analysis/imgedit_semantic_20261012_v1`；分片completion仅代表本机，不覆盖全部ImgEdit。
+项目根`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal`。修正观测根`outputs/attention_recollection/imgedit_semantic_20261012_v1`，分片派生根`outputs/attention_analysis/imgedit_semantic_20261012_v1`；分片completion仅代表本机，不覆盖全部ImgEdit。
 
 源码复制自已验收的`analysis/imgedit_attention/`适配器，仅更新本机实例身份、pilot选择与supervisor入口。768图像空间token布局、统计公式及2000次聚类bootstrap规则保持一致。`accept_recollection.py --host a800_0`和`derive.py --host a800_0 --workers 2`为本机入口。已有观测与派生不可覆盖或按输出质量重采样。
 

@@ -1,5 +1,7 @@
 # MICE人工待定项评分窗口
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 入口：<http://127.0.0.1:8772>，服务器tmux `mice-pending-review`。仅CPU，直接读取服务器图像；覆盖Qwen单票v3的31个直接人工项（28标签待定、3回答不完整），28会话、100张截至对应轮次的独立图像。仅展示当前轮及此前历史，不暴露未来结果。
 
 ## 评分规则与交互
@@ -25,6 +27,8 @@ ssh -fN -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCoun
 ```
 
 服务重启（先确认tmux不存在）：
+
+以下是含旧路径的历史命令，不能直接执行。当前查看器在 A800 共享根使用 `tools/visualization-viewers/viewerctl.py status mice-pending` 核对，必要时可用 `start mice-pending`；路径映射见[存储布局](storage-layout-20261007.md#历史路径)。
 
 ```bash
 cd /home/chs/exp0_attention/Lance-infer-on-EdiVal

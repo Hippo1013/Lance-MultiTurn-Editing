@@ -13,4 +13,4 @@
 
 修改被manifest引用的现有文件前，先把原字节移入对应版本目录，将 `local_source` 改为新位置而保持历史SHA256不变，再修改开发文件。版本来源和运行身份不得随当前开发版漂移。服务器运行中的冻结目录不覆盖。
 
-六组实验的90项冻结源码位于两机 `/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/sixrun_20261007_tokenregion_v3`，原身份由0号机归档plan及最终audit绑定，见 [六组说明](../docs/sixrun-20261007.md)。本索引的四份清单不冒充六组源码清单。
+六组实验的90项冻结源码位于两机 `/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/runtime/sixrun_20261007_tokenregion_v3`，原身份由0号机归档plan及最终audit绑定，见 [六组说明](../docs/sixrun-20261007.md)。本索引的四份清单不冒充六组源码清单。

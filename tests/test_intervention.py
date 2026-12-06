@@ -43,7 +43,7 @@ class TestIntervention(unittest.TestCase):
         q, k, v = torch.randn(3, 9, 8), torch.randn(3, 17, 8), torch.randn(3, 17, 8)
         keys = torch.tensor([0, 3, 8, 16])
         original = (q.double() @ k.double().transpose(-1, -2) / np.sqrt(8)).softmax(-1)
-        for alpha in (1., 1.5, 2., 4.):
+        for alpha in (1., 1.5, 2., 4., 5., 10.):
             weights = original.clone()
             weights[..., keys] *= alpha
             weights /= weights.sum(-1, keepdim=True)
@@ -107,6 +107,28 @@ class TestIntervention(unittest.TestCase):
         self.assertEqual(bagel.forward, original)
         with self.assertRaises(ValueError): inter.evidence()
         self.assertTrue(all(not m.attn_noncausal_local._forward_hooks for m in bagel.blocks))
+
+    def test_focus_strengths_and_recomputed_noop(self):
+        from lance_mice.focus import resolve_focus
+        torch.manual_seed(17)
+        bagel = Bagel()
+        q, k, v = torch.randn(2, 7, 4, 8), torch.randn(2, 23, 4, 8), torch.randn(2, 23, 4, 8)
+        native = bagel(q=q, k=k, v=v)
+        focus = resolve_focus(dict(images=[], texts=[dict(instruction_id='T1',
+                              spans=[dict(quote='a', occurrence=1)])]), ['ab'])
+        for alpha in (1., 5., 10.):
+            controller = AttentionIntervention(bagel, trace(), 16, 2, 5, 1,
+                dict(focus=focus, alpha=alpha, recompute_noop=(alpha==1)))
+            with controller:
+                outputs = bagel(q=q, k=k, v=v)
+            for actual, original in zip(outputs, native):
+                self.assertTrue(torch.equal(actual[1:], original[1:]))
+                self.assertTrue(torch.equal(actual[0,:2], original[0,:2]))
+            report = controller.evidence()
+            self.assertEqual(report['key_positions'], [13])
+            self.assertNotIn('rows', report)
+            self.assertLess(report['summary']['max_formula_error'], 5e-6)
+            if alpha>1:self.assertGreater(report['summary']['mean_post_mass'],report['summary']['mean_pre_mass'])
 
 
 if __name__ == '__main__': unittest.main()

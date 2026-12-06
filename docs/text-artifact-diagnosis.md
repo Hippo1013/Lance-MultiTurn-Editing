@@ -51,7 +51,7 @@
 ## 产物与后续边界
 
 - 诊断入口：`scripts/probe_text_artifacts.py`；专用 pipeline：`src/lance_mice/text_artifact_probe.py`。不会被正式推理默认选用，且限定第一轮。
-- 服务器完整证据：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/diagnostics/text_artifacts_20261004/`；本地同名目录保留计划、16 份结果元数据、目视记录及对照图。图片和实验产物不入 Git。
+- 服务器完整证据：`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/outputs/diagnostics/text_artifacts_20261004/`；本地同名目录保留计划、16 份结果元数据、目视记录及对照图。图片和实验产物不入 Git。
 - `plan.json` 固定设置与源码；`results.json` 保存实际指令、trace、种子、哈希和基线匹配；`visual_review.json` 保存逐例观察与局限。
 - 这次第一轮诊断未改写原720会话及attention，也未修改正式协议或启动全量；这是2026-10-04该诊断阶段的边界。
 

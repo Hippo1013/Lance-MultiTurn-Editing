@@ -44,7 +44,7 @@ Lance 的 512×512 bare-v2 完整历史推理结果，按固定官方版本 `96d
 
 ## 证据与复核记录
 
-服务器结果根目录：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/scoring/edival_official_full_20261006/`。2026-10-06重新核对，本地同名outputs目录有18份JSON（含results/multipass下的task_rate/image_rate），另1份独立审计JSON在outputs/status，共19份，均与远端SHA256一致；完整逐会话结果、裁判JPEG、图像与attention留服务器。
+服务器结果根目录：`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/outputs/scoring/edival_official_full_20261006/`。2026-10-06重新核对，本地同名outputs目录有18份JSON（含results/multipass下的task_rate/image_rate），另1份独立审计JSON在outputs/status，共19份，均与远端SHA256一致；完整逐会话结果、裁判JPEG、图像与attention留服务器。
 
 独立复核位于 `outputs/status/edival_official_full_20261006_readonly_audit.json`：1716份阶段、574份最终文件、4项冻结代码/配置、85项官方源码、2288张输入图片、2288份推理记录、1144项阶段依赖、1956份实际裁判图片引用、12项验收来源及12项复用身份全部匹配。实际裁判调用1505次，官方检测分支无须每轮调用裁判。验收4会话12轮首份观测原样复用，没有重新请求回答。
 

@@ -27,7 +27,7 @@ ImgEdit与EdiVal的比较属于跨数据集描述性比较，样本数、任务�
 - 已保存11张基础及配对底表、46份前三项数组、46份后四项过程／头／空间数组、同对象配对与身份信息。两套实现的1080项集中度标量对照通过，最大绝对差9.66×10⁻¹⁴；46组七类分配和逐token密度关系通过核对。
 - 345份产物哈希验证通过，本地、服务器部署与验收记录的12份源码／来源清单SHA256一致。任务进程退出，系统临时目录清理，两卡各一独立burn恢复并核对实际显存／利用率，monitor未改。
 
-1号机项目根为`/home/chs/exp0_attention/Lance-infer-on-EdiVal`；观测根为`outputs/attention_recollection/imgedit_semantic_20261012_v1`，统计根为`outputs/attention_analysis/imgedit_semantic_20261012_v1`。独立观测验收在观测根`validation/recollection_independent_completion.json`；统计验收在统计根`completion.json`、`validation/cross_implementation.json`和`validation/final_binding.json`。失败与首次证据留服务器，不下载到本地。
+1号机项目根为`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal`；观测根为`outputs/attention_recollection/imgedit_semantic_20261012_v1`，统计根为`outputs/attention_analysis/imgedit_semantic_20261012_v1`。独立观测验收在观测根`validation/recollection_independent_completion.json`；统计验收在统计根`completion.json`、`validation/cross_implementation.json`和`validation/final_binding.json`。失败与首次证据留服务器，不下载到本地。
 
 2026-10-13：0号机恢复后已完成其14会话42轮；本机首次分片通过服务器间校验汇入全量分析。分片历史验证保持原样，后续全量状态由上述全量分析入口维护。
 

@@ -18,7 +18,7 @@
 
 原生试跑与 Omni `lance` 环境隔离。此次临时 venv 只读复用现有 `dreamzero` 环境的 Python 3.11.15、Torch 2.8.0+cu128、torchvision 0.23.0+cu128、FlashAttention 2.8.3；在 venv 中安装 Transformers 4.49.0、Diffusers 0.29.1、decord、sk-video 和 headless OpenCV。共享环境及 Omni 环境依赖保持原状；临时 venv/源码在试跑后清理。
 
-重新试跑需准备该固定提交的独立源码目录及兼容运行时；源码目录下的 `downloads` 指向 `/home/chs/model/Lance`，用于官方 VAE 路径。执行示例（`NATIVE_PYTHON` 和 `NATIVE_SOURCE` 指向所准备的环境和源码）：
+重新试跑需准备该固定提交的独立源码目录及兼容运行时；源码目录下的 `downloads` 指向 `/media/datasets/lihaoran/chs/umm_image_edit/model/Lance`，用于官方 VAE 路径。执行示例（`NATIVE_PYTHON` 和 `NATIVE_SOURCE` 指向所准备的环境和源码）：
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=8 \

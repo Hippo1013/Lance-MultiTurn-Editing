@@ -1,6 +1,8 @@
 # MICE 多轮编辑抽查页面
 
-本页维护2026-10-04两次推理的独立抽查页。bare-v2入口为 <http://127.0.0.1:8768>；2026-10-07六组全量bare/chat对照使用 [8775查看器](sixrun-review.md)，不能用本页旧样本代表新实验。
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
+本页维护2026-10-04两次推理的独立抽查页。bare-v2入口为 <http://127.0.0.1:8768>；2026-10-07六组全量bare/chat对照使用 [8796查看器](sixrun-review.md)，不能用本页旧样本代表新实验。
 
 ## 页面身份与抽样
 
@@ -27,6 +29,8 @@ ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCount
 ```
 
 服务器重启后先确认同名服务及端口未占用，再恢复。以下在0号机项目目录执行，显式传入bare身份，避免脚本默认恢复v1：
+
+以下是含旧路径的历史命令，不能直接执行。当前查看器在 A800 共享根使用 `tools/visualization-viewers/viewerctl.py status mice-review-bare` 核对，必要时可用 `start mice-review-bare`；路径映射见[存储布局](storage-layout-20261007.md#历史路径)。
 
 ```bash
 cd /home/chs/exp0_attention/Lance-infer-on-EdiVal

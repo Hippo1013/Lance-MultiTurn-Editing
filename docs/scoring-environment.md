@@ -1,12 +1,14 @@
 # MICE 评分环境
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 本文记录模型、独立运行环境和最初 GPU 冒烟验证。后续评分适配及历史小样本验证见文末链接；Qwen单票v3全量评分及31项人工补评已完成，自动证据见 [单次评分协议](scoring-qwen-once.md)，有效结果见 [第一版汇总](mice-first-edition-results.md)。
 
 2026-10-04 验收通过：5 项模型资源完整下载，两个环境 `pip check` 通过，GroundingDINO / DINOv3 和两位裁判的 GPU 冒烟通过。证据为 `outputs/setup/scoring_20261004/summary.json`；原全量推理的 16 个源码哈希保持不变。
 
 ## 模型资源
 
-权重位于服务器 `/home/chs/model/`，固定 revision 见 `configs/scoring_models.json`。
+权重位于 A800 共享目录 `/media/datasets/lihaoran/chs/umm_image_edit/model/`，固定 revision 见 `configs/scoring_models.json`。
 
 | 目录 | 来源与用途 |
 | --- | --- |
@@ -22,8 +24,8 @@
 
 | Conda 前缀 | 主要依赖 |
 | --- | --- |
-| `/home/chs/conda/envs/mice-metrics` | Python 3.12、Torch 2.13.0、Torchvision 0.28.0、Transformers 4.53.3、timm 1.0.25、GroundingDINO 原生 CUDA 扩展 |
-| `/home/chs/conda/envs/mice-judge` | Python 3.12、vLLM 0.30.0、Transformers 5.14.1；Qwen/Gemma 共用 |
+| `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/mice-metrics` | Python 3.12、Torch 2.13.0、Torchvision 0.28.0、Transformers 4.53.3、timm 1.0.25、GroundingDINO 原生 CUDA 扩展 |
+| `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/mice-judge` | Python 3.12、vLLM 0.30.0、Transformers 5.14.1；Qwen/Gemma 共用 |
 
 Lance 和共享环境不作修改。CUDA 13 沿用服务器 `/usr/local/cuda-13.0/compat`，不更换宿主驱动。OpenCV 所需 `libxcb`、`libgl`、`libglib` 安装在 metrics Conda 前缀中；模型进程将该前缀的 `lib` 加入动态库路径，调用系统 tmux 前恢复原路径，避免 Conda 的 `libtinfo` 覆盖系统版本。
 
@@ -33,7 +35,9 @@ DINOv3 使用 timm 加载所下载的 timm 权重。其特征有 CLS 和 4 个 r
 
 ## 安装与检查
 
-在服务器项目根目录执行。网络代理、GPU burn 启停遵循本地工作区 `AGENT.md`；每个新下载 shell 单独设置代理。
+在服务器项目根目录执行。网络代理、GPU burn 启停遵循本地工作区 `AGENTS.md`；每个新下载 shell 单独设置代理。
+
+以下及本文后续保留的历史命令包含旧路径，仅供追溯；使用前按[存储布局](storage-layout-20261007.md#历史路径)核对并适配，不能直接重启旧批次或冻结 runtime。
 
 ```bash
 source /home/chs/net_proxy/proxy-off.sh

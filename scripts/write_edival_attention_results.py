@@ -3,7 +3,7 @@
 import argparse,csv,gzip,json
 from pathlib import Path
 import numpy as np
-LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/分析/EdiVal')
+LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/注意力的分析和干预结果/EdiVal')
 LABELS=['当前指令','历史指令合计','原图','历史生成图合计','正在生成的图','其他上下文','生成标记']
 CATS=['current_instruction','history_instructions','original_image','history_images','target_image','context_other','generation_markers']
 ROLES=[('current_instruction','text','当前指令'),('history_instruction','text','历史指令'),('original_image','vit','原图，ViT区域'),('original_image','vae','原图，VAE区域'),('history_image','vit','历史生成图，ViT区域'),('history_image','vae','历史生成图，VAE区域')]

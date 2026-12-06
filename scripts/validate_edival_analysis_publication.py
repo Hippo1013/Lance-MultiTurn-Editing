@@ -88,7 +88,7 @@ def main():
     assert {Path(link).name for link in links} == {n for n in ready['figures'] if n.endswith('.png')}
     assert all(link.startswith((
         '/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0_attention/attention分析图表/前三步/',
-        '/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/分析/EdiVal/图表/基础分配/',
+        '/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/注意力的分析和干预结果/EdiVal/图表/基础分配/',
     )) for link in links)
     evidence = {'status': 'passed', 'task_id': TASK, 'artifact_manifest_sha256': sha(artifact),
                 'candidate_manifest_sha256': sha(candidate), 'artifact_files': artifact_files,

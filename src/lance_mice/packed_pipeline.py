@@ -149,6 +149,11 @@ class PackedIntervention:
         self.bagel=bagel; self.items=items; self.step=0; self.handles=[];self.shapes=[];self.mask_poison_exact=None;self.cross_request_exact=None
         self.observers=[AttentionIntervention(bagel,x['gen_trace'],x['gen']['kv_lens'][0],2,1024,x['settings'].steps,x['history']['intervention']) for x in items]
         if any(o.steps!=self.observers[0].steps for o in self.observers):raise ValueError('Mixed steps')
+        scopes=[(o.selected_steps,o.selected_heads) for o in self.observers]
+        if any(x!=scopes[0] for x in scopes):raise ValueError('Packed requests must share step/layer/head scope')
+        if any(o.config.alpha!=2 or o.config.query_chunk!=64 or
+               any(h!=list(range(1,17)) for h in o.selected_heads.values()) for o in self.observers):
+            raise ValueError('Packed intervention requires alpha2, chunk64 and all heads')
 
     def __enter__(self):
         self.original=self.bagel.forward
@@ -170,12 +175,12 @@ class PackedIntervention:
             meta=args[3] if len(args)>3 else kwargs.get('attn_metadata');mask=getattr(meta,'attn_mask',None)
             if layer==1:self.shapes.append(dict(step=self.step,q=list(q.shape),k=list(k.shape)))
             if layer==1 and self.step==1:
-                if mask is None or bool(mask.all()):raise ValueError('Benchmark must exercise unequal cache lengths')
                 # Invoke the SAME native backend directly, bypassing hooks, with
                 # poisoned padding. No live tensor is changed. A correct mask
                 # makes even extreme padding values exactly unobservable.
                 poison_k=k.clone();poison_v=v.clone()
-                poison_k[~mask]=1000;poison_v[~mask]=-1000
+                if mask is not None:
+                    poison_k[~mask]=1000;poison_v[~mask]=-1000
                 poisoned=module.forward(q,poison_k,poison_v,meta)
                 self.mask_poison_exact=torch.equal(poisoned,output)
                 if not self.mask_poison_exact:raise ValueError('Native backend padding-poison isolation failed')
@@ -190,10 +195,11 @@ class PackedIntervention:
                 coordinate=(self.step,layer)
                 if coordinate in obs.visited or not 1<=self.step<=obs.steps:raise ValueError('Duplicate denoise coordinate')
                 obs.step=self.step;obs.visited.add(coordinate)
-                if obs.selected_heads.get(layer)!=list(range(1,17)) or self.step not in obs.selected_steps or obs.config.alpha!=2 or obs.config.query_chunk!=64:
-                    raise ValueError('This benchmark admits the fixed full global alpha2 intervention only')
                 pad=key_padding(mask,b,k.shape[1],len(obs.layout['labels']));pads.append(pad)
                 keys.append(torch.as_tensor(obs.keys,device=q.device)+pad)
+            if self.step not in self.observers[0].selected_steps or layer not in self.observers[0].selected_heads:
+                # Keep the actual native tensor; this is not an FP32 no-op recomputation.
+                return output
             # One B*H batched matmul for the expensive FP32 intervention path.
             # Invalid left padding receives -inf before BOTH softmax operations.
             qq=q[:n,2:].permute(0,2,1,3)

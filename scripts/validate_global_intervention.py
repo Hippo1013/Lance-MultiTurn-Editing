@@ -13,7 +13,8 @@ def validate(root,host=None):
     for rel,expected in manifest['files'].items():assert sha(runtime/rel)==expected,rel
     assert sha(root/'runtime_manifest.json')==plan['runtime_manifest_sha256']
     assert sha(root/'baseline_manifest.json')==plan['baseline_manifest_sha256']
-    assert len(plan['tasks'])==len({t['key'] for t in plan['tasks']})==4004
+    total=len(plan['config']['conditions'])*572
+    assert len(plan['tasks'])==len({t['key'] for t in plan['tasks']})==total
     assert len(plan['sessions'])==572
     for entry in plan['sessions'].values():
         folder=Path(entry['folder']) if host!='a800_1' else root/'inputs/edival'/entry['id']
@@ -35,9 +36,9 @@ def validate(root,host=None):
             assert sha(src.parents[1]/'final_receipt.json')==origin['final_receipt_sha256']
         records.append(row); coverage[task['condition']]+=1
     if host is None:
-        assert len(records)==4004 and set(coverage.values())=={572}
+        assert len(records)==total and set(coverage.values())=={572}
         status=Queue(root/'scheduler/queue.sqlite').status()
-        assert status['counts']=={'done':4004},status['counts']
+        assert status['counts']=={'done':total},status['counts']
         with Queue(root/'scheduler/queue.sqlite').connect() as db:
             committed={row['key']:json.loads(row['receipt']) for row in db.execute('SELECT key,receipt FROM tasks')}
         assert all(committed[row['key']]==row for row in records)

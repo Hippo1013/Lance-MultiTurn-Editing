@@ -1,10 +1,10 @@
 # 实验资源清单
 
-本表记录当前exp0的资源需求与固定来源，供本地理解实验和在服务器准备资源。权重、原始数据与下载缓存保存在服务器；本地只维护清单、配置、方法和结论。下列固定来源沿用0号机记录；2026-10-07六组实验所需权重、三项benchmark、六个环境和EdiVal工具已在1号机部署验收。候选资源仍主要属于0号机，不推定1号机拥有全部候选副本。两机共用权重和原始数据集可长期放公共资源目录；实验环境、工具及产物留各自/home/chs，见 [存储布局](storage-layout-20261007.md)。核查日期：2026-10-07。
+本表记录当前exp0的资源需求与固定来源。两机统一使用公共工作根目录 `/media/datasets/lihaoran/chs/umm_image_edit`；权重、数据、环境、工具与实验产物共享。本地只维护清单、配置、方法和结论，存储及历史路径使用见[存储布局](storage-layout-20261007.md)。固定资源身份沿用下列版本与已有校验，不因目录位置变化重新下载或改版本。
 
 ## 推理模型
 
-来源：[bytedance-research/Lance](https://huggingface.co/bytedance-research/Lance)，固定revision `7395315758865e6f56ab87ad06a88c7ac172f056`。服务器目录 `/home/chs/model/Lance`。
+来源：[bytedance-research/Lance](https://huggingface.co/bytedance-research/Lance)，固定revision `7395315758865e6f56ab87ad06a88c7ac172f056`。服务器目录 `/media/datasets/lihaoran/chs/umm_image_edit/model/Lance`。
 
 | 必要内容 | 用途 |
 | --- | --- |
@@ -13,15 +13,15 @@
 | `Wan2.2_VAE.pth` | 图像潜变量编解码 |
 | 根目录 `config.json` | 组件配置 |
 
-下载图像编辑组件即可；当前实验没有视频生成权重需求。使用HF固定revision下载上述目录/文件，保留下载清单与校验记录。下载来源记录在服务器 `/home/chs/download_jobs/lance-edival-20261002/manifest.json`。运行环境安装入口为 `scripts/install_lance.sh`，固定vLLM-Omni源码commit `b742f86136d28423903a1213adde2a62a11067a2`；环境检查和最小验收按 [项目README](../README.md) 执行，下载完成不能替代模型加载及实际生成验收。
+下载图像编辑组件即可；当前实验没有视频生成权重需求。使用HF固定revision下载上述目录/文件，保留下载清单与校验记录。下载来源记录在服务器 `/media/datasets/lihaoran/chs/umm_image_edit/download_jobs/lance-edival-20261002/manifest.json`。运行环境安装入口为 `scripts/install_lance.sh`，固定vLLM-Omni源码commit `b742f86136d28423903a1213adde2a62a11067a2`；环境检查和最小验收按 [项目README](../README.md) 执行，下载完成不能替代模型加载及实际生成验收。
 
 ## 正式实验数据
 
 | 数据集 | 固定来源与所需内容 | 服务器目录与规模 |
 | --- | --- | --- |
-| MICE-Bench | [Edit-R2](https://github.com/yuxiaooye/Edit-R2) commit `26b55829246e1a67fc3c8d522324fee3d49cd954` 的测试标注；[官方图像包](https://drive.google.com/file/d/1ztxZtg4VYiZiBr8Pbs9uBXYf9NKOnt3a/view) 中被测试标注引用的源图 | `/home/chs/dataset/MICE-Bench`；CM/CU各360会话，共720会话2160轮 |
-| ImgEdit-Bench-Multi-Turn | HF数据仓库 `sysuyy/ImgEdit`，revision `f8de753484a2b6bd37f135fd20d308b66b09a523` 的 `Benchmark.tar`，只解出 `multiturn` | `/home/chs/dataset/ImgEdit-Bench-Multi-Turn/multiturn`；3类30会话88轮；`annotation.json` 实为JSON Lines |
-| EdiVal | HF数据仓库 `C-Tianyu/EdiVal`，revision `583d3efe2daf81afb0a13ee2c4df06cdaad1b554` 的 `input_images_resize_512.zip`；官方代码commit `96d34b00d7ea2dc3de90f2bb01f292f6dec6294a` 的 `oai_instruction_generation_output.csv` | `/home/chs/dataset/EdiVal`；606原图中572纳入、34排除，572会话1716轮；CSV前缀须还原为完整会话 |
+| MICE-Bench | [Edit-R2](https://github.com/yuxiaooye/Edit-R2) commit `26b55829246e1a67fc3c8d522324fee3d49cd954` 的测试标注；[官方图像包](https://drive.google.com/file/d/1ztxZtg4VYiZiBr8Pbs9uBXYf9NKOnt3a/view) 中被测试标注引用的源图 | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/MICE-Bench`；CM/CU各360会话，共720会话2160轮 |
+| ImgEdit-Bench-Multi-Turn | HF数据仓库 `sysuyy/ImgEdit`，revision `f8de753484a2b6bd37f135fd20d308b66b09a523` 的 `Benchmark.tar`，只解出 `multiturn` | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/ImgEdit-Bench-Multi-Turn/multiturn`；3类30会话88轮；`annotation.json` 实为JSON Lines |
+| EdiVal | HF数据仓库 `C-Tianyu/EdiVal`，revision `583d3efe2daf81afb0a13ee2c4df06cdaad1b554` 的 `input_images_resize_512.zip`；官方代码commit `96d34b00d7ea2dc3de90f2bb01f292f6dec6294a` 的 `oai_instruction_generation_output.csv` | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/EdiVal`；606原图中572纳入、34排除，572会话1716轮；CSV前缀须还原为完整会话 |
 
 下载固定版本后先验压缩包完整性、标注解析、所有被引用图像和会话轮次，再按推理协议验收。MICE和ImgEdit的解析入口在 `src/lance_mice/dataset.py`、`imgedit.py`；EdiVal入口为 `scripts/edival_data_check.py`，细节见 [EdiVal推理](edival-inference.md)。
 
@@ -36,7 +36,7 @@
 
 ## MICE评分资源
 
-权重根目录 `/home/chs/model/`。固定版本以 `configs/scoring_models.json` 为准。
+权重根目录 `/media/datasets/lihaoran/chs/umm_image_edit/model/`。固定版本以 `configs/scoring_models.json` 为准。
 
 | 资源 | 来源 / revision | 当前用途 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@
 
 ## EdiVal官方评分资源
 
-同样存放于 `/home/chs/model/`，配置为 `configs/edival_scoring_models.json`。
+同样存放于 `/media/datasets/lihaoran/chs/umm_image_edit/model/`，配置为 `configs/edival_scoring_models.json`。
 
 | 资源 | 来源 / revision | 用途 |
 | --- | --- | --- |
@@ -65,11 +65,11 @@
 
 共八项资源。DINOv3 B/16配置 `existing_only=true`，当前由共享目录 `/media/vlm_model/asset_llm_ckpt/dinov3-vitb16-pretrain-lvd1689m/` 复制到自有模型目录并验证固定LFS身份，不能用L/16替代。换服务器先核查可用副本，不能假定共享路径存在。
 
-准备入口为 `scripts/download_edival_scoring_models.py` 和 `scripts/install_edival_scoring.sh`。官方EdiVal代码固定commit `96d34b00d7ea2dc3de90f2bb01f292f6dec6294a`，服务器工具目录 `/home/chs/tools/EdiVal/`；HPSv3包版本 `1.0.0`，参考源码commit `bd0c5fcb5f587617b0169c07222ab78d01e2f3c2`。隔离环境、包版本及实际组件检查见 [官方评分环境](edival-scoring-environment.md)，正式入口见 [官方评分接口](edival-scoring.md)。
+准备入口为 `scripts/download_edival_scoring_models.py` 和 `scripts/install_edival_scoring.sh`。官方EdiVal代码固定commit `96d34b00d7ea2dc3de90f2bb01f292f6dec6294a`，服务器工具目录 `/media/datasets/lihaoran/chs/umm_image_edit/tools/EdiVal/`；HPSv3包版本 `1.0.0`，参考源码commit `bd0c5fcb5f587617b0169c07222ab78d01e2f3c2`。隔离环境、包版本及实际组件检查见 [官方评分环境](edival-scoring-environment.md)，正式入口见 [官方评分接口](edival-scoring.md)。
 
 ## ImgEdit评分边界
 
-当前正式口径为 `imgedit-human-review-v1`，不需要下载自动裁判权重。作者发布的 `ImgEdit_Judge/` 属于可选对照资源，来自HF数据仓库 `sysuyy/ImgEdit` 的同一固定revision；已在 `/home/chs/model/ImgEdit-Judge-release/ImgEdit_Judge/`，下载入口 `scripts/download_imgedit_judge.py`。已有权重不代表正式评分采用该裁判。
+当前正式口径为 `imgedit-human-review-v1`，不需要下载自动裁判权重。作者发布的 `ImgEdit_Judge/` 属于可选对照资源，来自HF数据仓库 `sysuyy/ImgEdit` 的同一固定revision；已在 `/media/datasets/lihaoran/chs/umm_image_edit/model/ImgEdit-Judge-release/ImgEdit_Judge/`，下载入口 `scripts/download_imgedit_judge.py`。已有权重不代表正式评分采用该裁判。
 
 ## 候选数据与后续训练
 
@@ -77,13 +77,13 @@
 
 | 候选资源 | 固定记录与现有范围 | 服务器目录 |
 | --- | --- | --- |
-| OmniIIEBench多轮部分 | HF `YamJoy/OmniIIEBench`，revision `334b76a6e3768ba90e98134d6730bc9cb22b18aa`；`multi_turn.tar.gz`与标注，260会话1131轮；已下载压缩包8053645375字节，SHA256 `cd752007d491dce72ea080c05cbe373e33293992b8a891e01a9f71028dea1c26` | `/home/chs/dataset/OmniIIEBench-multi-turn/` |
-| VINCIE-10M | HF `leigangqu/VINCIE-10M`，revision `6067c43f4c3715af3ea78fba57b94847e8d4e3de`；仅9样本44帧35转变，未全量下载；视频帧转变标注不等于人工多轮编辑对话 | `/home/chs/dataset/VINCIE-10M-samples-seed20261006/` |
-| MagicBrush | HF `osunlp/MagicBrush`，revision `1d8d4629150d18ca50afab66391866f2085be989`，抽取6会话 | `/home/chs/dataset/multiturn-focus-random-18-seed20261005/` |
+| OmniIIEBench多轮部分 | HF `YamJoy/OmniIIEBench`，revision `334b76a6e3768ba90e98134d6730bc9cb22b18aa`；`multi_turn.tar.gz`与标注，260会话1131轮；已下载压缩包8053645375字节，SHA256 `cd752007d491dce72ea080c05cbe373e33293992b8a891e01a9f71028dea1c26` | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/OmniIIEBench-multi-turn/` |
+| VINCIE-10M | HF `leigangqu/VINCIE-10M`，revision `6067c43f4c3715af3ea78fba57b94847e8d4e3de`；仅9样本44帧35转变，未全量下载；视频帧转变标注不等于人工多轮编辑对话 | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/VINCIE-10M-samples-seed20261006/` |
+| MagicBrush | HF `osunlp/MagicBrush`，revision `1d8d4629150d18ca50afab66391866f2085be989`，抽取6会话 | `/media/datasets/lihaoran/chs/umm_image_edit/dataset/multiturn-focus-random-18-seed20261005/` |
 | WEAVE | HF `WeiChow/WEAVE`，revision `b7d16e77dd2520920e9e2a9ef29cda192a2e2202`，抽取6会话 | 同上 |
 | Pico-Banana | `apple-aiml-research/pico-banana-400k` 的多轮标注与Apple CDN图像，抽取6会话，seed `20261005`；当前记录无不可变上游commit，追溯以已采集原始标注与哈希为准 | 同上 |
 
-候选说明与采集方法见 本地UMM研究目录的《数据集调研-多轮图像编辑》 和 本地UMM研究目录的样本可视化说明。Omni包含参考GT；若用于训练必须按完整会话划分，不能再把重叠样本作为独立评测。VINCIE chronological reader、当前目标loss与历史隔离仅是方案，尚未实现或训练。
+候选说明与采集方法见本地UMM研究目录的《数据集调研》和样本可视化说明。Omni包含参考GT；若用于训练必须按完整会话划分，不能再把重叠样本作为独立评测。VINCIE chronological reader、当前目标loss与历史隔离仅是方案，尚未实现或训练。
 
 ## 服务器准备流程
 

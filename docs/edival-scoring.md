@@ -1,5 +1,7 @@
 # EdiVal 官方多轮评分接口
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 本接口对已经完成的 Lance 512 bare 全量结果执行官方 `multipass` 评分。推理输入仍为完整真实交错历史，评分口径沿用固定官方版本 [96d34b0](https://github.com/TianyuCodings/EdiVal/tree/96d34b00d7ea2dc3de90f2bb01f292f6dec6294a)。模型、独立环境与安装检查见 [评分环境](edival-scoring-environment.md)。
 
 2026-10-06 13:02（Asia/Shanghai），4会话12轮、全部9类任务的双卡验收完成，16张HPS图片与11次真实裁判调用通过来源校验，validation passed、completion completed/退出0。13:04:10全量任务在tmux `edival-score-full` 启动，结果根目录为 `outputs/scoring/edival_official_full_20261006/`，572会话1716轮。13:42:58全量完成、退出0，validation及独立只读复核passed；各阶段1716轮、HPS2288张。最终原始数值及有效分母见 [评分结果](edival-scoring-results.md)，累计IF、官方CC/O及VQ Δ见 [论文格式评分表](edival-paper-tables.md)。
@@ -24,11 +26,13 @@ IF 阶段在 `EdiVal-judge` 中加载一份完整 Qwen2-VL，并通过同卡的 
 
 ## 验收与运行入口
 
-持久源码为 `scripts/edival_scoring.py` 和 `scripts/full_edival_scoring_job.py`；任务固定部署于服务器 `/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/edival_scoring_official_20261006_v2/`，活动任务期间不得修改。manifest 绑定四项评分代码/配置哈希、85项上游源码哈希、环境验收身份、原始 CSV/ZIP 身份、推理验证、逐图字节/像素哈希、逐轮指令与推理记录。
+持久源码为 `scripts/edival_scoring.py` 和 `scripts/full_edival_scoring_job.py`；任务固定部署于服务器 `/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/runtime/edival_scoring_official_20261006_v2/`，活动任务期间不得修改。manifest 绑定四项评分代码/配置哈希、85项上游源码哈希、环境验收身份、原始 CSV/ZIP 身份、推理验证、逐图字节/像素哈希、逐轮指令与推理记录。
 
 固定接口验收选取会话 `0,1,14,27`，12轮覆盖全部9类编辑任务，使用双卡和正式评分入口。通过后将其首份 IF/metrics/HPS 证据直接纳入全量运行；`seed-reuse.json` 保存来源与哈希。不会为了全量重新获取这些样本的裁判回答。
 
 以下命令均在服务器执行。仅预检时保持 burn；GPU运行前按工作区规程释放对应两卡并核对 pane、子进程及显存。环境名必须保留大小写。
+
+以下及本文后续保留的历史命令包含旧路径，仅供追溯；使用前按[存储布局](storage-layout-20261007.md#历史路径)核对并适配，不能直接重启旧批次或冻结 runtime。
 
 ```bash
 runtime=/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/edival_scoring_official_20261006_v2

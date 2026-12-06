@@ -1,13 +1,13 @@
 # EdiVal第三轮整体干预运行协议
 
-批次 `edival_global_t3_a2_v1`，研究方案由本地UMM的 `exp0/干预/第三轮整体/`维护。七对象、alpha=2、第三轮、572会话4004项；14份已验收pilot通过输入、配置、数值模块及首次产物身份核对后复用。仅生成第三轮，不运行裁判。原生基线引用完整验收归档 `outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival`，旧开发分机目录不具备完整覆盖。
+批次 `edival_global_t3_a2_v1`，研究方案由本地UMM的 `exp0/注意力的分析和干预结果/EdiVal/第三轮整体/`维护。七对象、alpha=2、第三轮、572会话4004项；14份已验收pilot通过输入、配置、数值模块及首次产物身份核对后复用。本生成入口仅生成第三轮；独立的[效果分析](intervention-effects.md)已另行完成MAE／IF／CC。原生基线引用完整验收归档 `outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival`，旧开发分机目录不具备完整覆盖。
 
 ## 运行入口
 
-本批生产使用两机各GPU0/1、每卡一个worker与一份常驻模型。2026-10-19已完成4004项生成、分机与全量工程验收（七条件各572项），所有模型进程及本批服务已退出。最终回执为结果根 `final_receipt.json`，scope为 `all_4004`；未评分。使用 `/home/chs/conda/envs/lance/bin/python`，设置 `PYTHONPATH=<runtime>/src`、`LANCE_AUDIT_ALL_LAYERS=1`。生产数值源码根为两机 `runtime/edival_global_t3_a2_v1_r7`（冻结保留），控制协调器为r8，结果根为两机 `outputs/interventions/edival_global_t3_a2_v1`。所有生成、队列、环境与源码实际位于本机 `/home/chs`，公共盘只读模型和原始数据资源。
+本批生产使用两机各GPU0/1、每卡一个worker与一份常驻模型。2026-10-19已完成4004项生成、分机与全量工程验收（七条件各572项），所有模型进程及本批服务已退出。最终回执为结果根 `final_receipt.json`，scope为 `all_4004`；MAE／IF／CC于2026-10-20另行完成，证据见[效果验收](intervention-effects.md#本批最终验收)。使用 `/home/chs/conda/envs/lance/bin/python`，设置 `PYTHONPATH=<runtime>/src`、`LANCE_AUDIT_ALL_LAYERS=1`。生产数值源码根为两机 `runtime/edival_global_t3_a2_v1_r7`（冻结保留），控制协调器为r8，结果根为两机 `outputs/interventions/edival_global_t3_a2_v1`。以下为已完成批次执行时的历史架构；当前实体位于公共根目录，原JSON与冻结runtime不改写。这些控制器不作为当前共享盘上的通用启动器，新任务遵守[双机运行](multi-host-execution.md)。
 
 1. `run_global_intervention.py prepare --root <结果根>` 在0号机建立清单、逐文件SHA256、完整历史链验证、pilot复用与SQLite队列；拒绝已有根目录。
-2. `supervise_global_intervention.py serve --root <结果根> --token-file <token>` 在0号机提供认证后的任务、输入镜像及事件接口。协调器绑定本次确认的机间地址，端口18879；token使用600权限，不进Git或runtime包。队列只存0号机本地盘，通过事务分配唯一所有者。
+2. `supervise_global_intervention.py serve --root <结果根> --token-file <token>` 在0号机提供认证后的任务、输入镜像及事件接口。协调器绑定本次确认的机间地址，端口18879；token使用600权限，不进Git或runtime包。本批执行时队列由0号机单独管理，通过事务分配唯一所有者；该历史设计不授权两机现在直接并发写公共盘上的SQLite文件。
 3. 输入、同哈希runtime和环境准备完成后，1号机 `run_global_intervention.py mirror ... --url <0号机URL>` 直接读取0号机输入，不经本地设备传送。镜像结果逐文件及RGB历史链核对。
 4. 按AGENT停止所用卡burn并确认释放后，各机 `supervise_global_intervention.py supervise --host <host> ...` 并行启动两卡。最终生产通过单事务领取最多12项真实请求，优先同会话；每卡一个常驻进程，尾批按12/8/4/2/1拆分，无dummy。每请求保留独立cache、seed、mRoPE及CFG，详见[请求批处理](packed-batch.md)。每次调用使用同seed和固定历史，`end_session=True` 沿用已验收清缓存路径；不通过缓存复用验收前不开优化。未启动新alpha=1或原生对照。
 5. worker首先本机验证PNG/完整回执；1号机首次文件直接上传0号机同名分片，保留生产机及SHA256。协调器再次读盘验证后才提交done。传输重试只发送同一份落盘结果；不重新生成。任一技术失败保留现场，running/failed不自动超时重领。

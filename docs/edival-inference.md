@@ -1,5 +1,7 @@
 # EdiVal 推理接口与输入协议
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 ## 基准结构
 
 EdiVal-Bench 包含 572 个三轮会话，共 1716 条编辑指令。发布数据没有 MICE 的 CM/CU 或 ImgEdit 的三种会话集划分；九种编辑类型属于逐轮任务标签，一个会话可以包含不同类型。内部路径中的 `edival/` 仅用于隔离 benchmark 身份。
@@ -44,6 +46,8 @@ EdiVal 的 IF/CC/VQ 与 MICE 的 IF/CC/GA 不是同一套完整评分协议。�
 服务器已部署独立运行源码 `runtime/edival_512_20261005/`，24个冻结源码/入口哈希与GPU1的512验收完全一致，终态核对仍全部匹配。本次部署未改动原共享项目，启动时核对其53个源码/入口与部署前一致；其他benchmark可在原项目继续独立开发，EdiVal运行只使用冻结目录。2026-10-05 21:18（北京时间）在 tmux `lance-edival-full` 启动一次全量，于2026-10-06 04:36完成，推理只用GPU1；输出 `outputs/edival/full_512_bare_20261005_attention/`，completion exit_code=0、validation passed。推理任务本身不评分；后续官方全量评分已完成，见 [评分结果](edival-scoring-results.md)。
 
 以下 Python 命令在已配置的 Lance 环境、独立运行目录执行；正式全量包装器自行配置环境并在结束后恢复本次所用空闲 GPU 的 burn。
+
+以下及本文后续保留的历史命令包含旧路径，仅供追溯；使用前按[存储布局](storage-layout-20261007.md#历史路径)核对并适配，不能直接重启旧批次或冻结 runtime。
 
 ```bash
 # 仅 CPU 数据审计及分片预览，无模型加载或解压。

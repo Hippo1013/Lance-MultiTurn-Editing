@@ -6,7 +6,7 @@
 
 ## 数据身份与阶段产物
 
-两机项目根均为`/home/chs/exp0_attention/Lance-infer-on-EdiVal`，同名路径不表示共享存储。研究采用`input_protocol=lance-history-chat-v1`，观测格式为`target-token-region-stats-v2`；不能将旧六组v1 VAE空间观测混入本次统计。
+当前项目根为两机共享的`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal`；下表中的主机名称表示历史产物来源，同名异内容按[存储布局](storage-layout-20261007.md)定位。历史attention原始数组及派生NPZ不再保留，现有统计、图表和验收记录继续可查，不能直接重跑依赖数组的分析。研究采用`input_protocol=lance-history-chat-v1`，观测格式为`target-token-region-stats-v2`；不能将旧六组v1 VAE空间观测混入本次统计。
 
 | 阶段 | 源码 | 服务器产物与验收入口 |
 | --- | --- | --- |

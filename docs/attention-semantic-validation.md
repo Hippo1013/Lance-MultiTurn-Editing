@@ -1,6 +1,10 @@
 # Attention观测的语义验收
 
+历史attention原始数组及派生NPZ缓存已不再保留；下文的文件数、大小和验证描述对应原验收时点。报告、图表、统计和验收记录继续保留；当前资源边界见[存储布局](storage-layout-20261007.md)。
+
 ## 格式边界
+
+基础推理管线的开发版已将VAE输入位置与缓存位置分开记录；优质评测无干涉组冻结trace的限制与独立验证见[图像缓存空间标记验证](cache-trace-validation.md)。基础trace声明布局时仍标记`cache_identity_verified=False`，不能代替下述真实张量身份验收。
 
 `target-token-region-stats-v1`存在已复现的VAE缓存标签错位：缓存中的结束标记进入空间格，最后一个空间token进入其他上下文。其概率守恒和区域求和仍可能通过，不能作为正确空间语义的证据。六组实验共用此实现，因此各组v1 VAE空间数据都须遵守这一限制；EdiVal与ImgEdit随后完成v2补采；其余未补采组仍受限制。
 

@@ -1,6 +1,8 @@
 # ImgEdit 人工评分器
 
-bare-v2人工表入口为 <http://127.0.0.1:8769>，覆盖2026-10-04的30会话88轮。2026-10-05 23:23核对88/88轮均有明确判定；该表可由用户继续修改，历史快照不表示实时评分。2026-10-07六组结果使用 [8775只读对照页](sixrun-review.md)，本表不为新结果评分。
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
+bare-v2人工表入口为 <http://127.0.0.1:8769>，覆盖2026-10-04的30会话88轮。2026-10-05 23:23核对88/88轮均有明确判定；该表可由用户继续修改，历史快照不表示实时评分。2026-10-07六组结果使用 [8796只读对照页](sixrun-review.md)，本表不为新结果评分。
 
 ## 页面身份
 
@@ -46,6 +48,8 @@ ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCount
 ```
 
 服务只监听服务器回环。服务器重启后先确认同名服务与端口未占用，再在0号机恢复；显式传入bare身份，避免脚本默认恢复v1：
+
+以下是含旧路径的历史命令，不能直接执行。当前查看器在 A800 共享根使用 `tools/visualization-viewers/viewerctl.py status imgedit-review-bare` 核对，必要时可用 `start imgedit-review-bare`；路径映射见[存储布局](storage-layout-20261007.md#历史路径)。
 
 ```bash
 cd /home/chs/exp0_attention/Lance-infer-on-EdiVal

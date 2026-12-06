@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from run import *
 REPORT=PROJECT/'outputs/attention_reports'/TASK
-LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/分析/ImgEdit')
+LOCAL=Path('/Users/hippo/Desktop/research_ws/umm/多轮次图像编辑/exp0/注意力的分析和干预结果/ImgEdit')
 def read(name):
  with gzip.open(BASE/'tables'/(name+'.csv.gz'),'rt') as f:return list(csv.DictReader(f))
 def j(p):return json.loads(p.read_text())

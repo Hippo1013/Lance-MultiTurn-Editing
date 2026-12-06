@@ -11,7 +11,8 @@ class SemanticLancePipeline(LanceHistoryPipeline):
         self.identity_audit.orders={}
         super()._prefill_image(ctx,image,image_index,session_id,settings,target_size,trace)
         vit,vae=trace[-2:]
-        for x in (vit,vae):x['input_spatial_tokens']=list(x['spatial_tokens'])
+        # The base pipeline records input and cache coordinates separately.
+        # Never replace input_spatial_tokens with the reordered cache range.
         a,b=vit['tokens']; vit['marker_key_positions']=[a,b-1]; vit['cache_order']='input-order'
         a,b=vae['tokens']; order=self.identity_audit.image_cache_order()
         if order!=[0,b-a-1]+list(range(1,b-a-1)):

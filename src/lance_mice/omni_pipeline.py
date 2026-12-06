@@ -150,6 +150,11 @@ class LanceHistoryPipeline(LancePipeline):
                       "grid_hw": [int(inp["_lance_grid_thw"][0, 1]) // int(self.bagel.vit_model.spatial_merge_size),
                                   int(inp["_lance_grid_thw"][0, 2]) // int(self.bagel.vit_model.spatial_merge_size)],
                       "spatial_tokens": [start + 1, lens[0] - 1],
+                      "input_spatial_tokens": [start + 1, lens[0] - 1],
+                      "input_marker_positions": [start, lens[0] - 1],
+                      "marker_key_positions": [start, lens[0] - 1],
+                      "cache_order": "input-order", "cache_identity_verified": False,
+                      "image_trace_schema": "image-cache-layout-v2",
                       "source_size": list(image.size), "geometry": self._crop_geometry(image.size, vit=True)})
 
         # Each image has its own VAE sample. Both CFG branches later fork this
@@ -176,7 +181,14 @@ class LanceHistoryPipeline(LancePipeline):
         trace.append({"kind": "vae", "image_index": image_index, "tokens": [start, lens[0]],
                       "position_hash": self._position_hash(inp["packed_position_ids"]),
                       "grid_hw": [target_size[1] // 16, target_size[0] // 16],
-                      "spatial_tokens": [start + 1, lens[0] - 1],
+                      # Native generation attention gathers text markers before
+                      # VAE patches. Input positions are NOT cache positions.
+                      "spatial_tokens": [start + 2, lens[0]],
+                      "input_spatial_tokens": [start + 1, lens[0] - 1],
+                      "input_marker_positions": [start, lens[0] - 1],
+                      "marker_key_positions": [start, start + 1],
+                      "cache_order": "text-markers-then-spatial", "cache_identity_verified": False,
+                      "image_trace_schema": "image-cache-layout-v2",
                       "source_size": list(image.size), "target_size": list(target_size),
                       "geometry": self._crop_geometry(image.size, target_size=target_size)})
 
@@ -202,6 +214,9 @@ class LanceHistoryPipeline(LancePipeline):
     def _history_segments(self, instructions):
         return history_segments(instructions, version=self._history_protocol)
 
+    def _target_noise_seed(self, settings, session_id, instructions, history):
+        return derive_seed(settings.seed, session_id, "noise", len(instructions))
+
     def _text(self, ctx, segment, trace):
         start = ctx["kv_lens"][0]
         self._raw_text_prefill(ctx, segment.text)
@@ -210,6 +225,10 @@ class LanceHistoryPipeline(LancePipeline):
         if segment.role in {"history", "current"}:
             encoded = self.tokenizer(segment.text, add_special_tokens=False, return_offsets_mapping=True)
             trace[-1].update(token_ids=encoded["input_ids"], offsets=encoded["offset_mapping"])
+
+    def _build_intervention(self, trace, context_tokens, marker_tokens, target_tokens, steps, config):
+        from .intervention import AttentionIntervention
+        return AttentionIntervention(self.bagel, trace, context_tokens, marker_tokens, target_tokens, steps, config)
 
     def _forward_history(self, req, history):
         settings = Settings(**{**history["settings"], "cfg_interval": tuple(history["settings"]["cfg_interval"])})
@@ -227,7 +246,7 @@ class LanceHistoryPipeline(LancePipeline):
         image_hashes = [image_hash(im) for im in images]
         if image_hashes != history["image_hashes"]:
             raise ValueError("Image content changed in request transport")
-        seed = derive_seed(settings.seed, session_id, "noise", len(instructions))
+        seed = self._target_noise_seed(settings, session_id, instructions, history)
         if req.sampling_params.seed != seed or req.sampling_params.num_inference_steps != settings.steps:
             raise ValueError("Sampling parameters disagree with history settings")
 
@@ -296,8 +315,7 @@ class LanceHistoryPipeline(LancePipeline):
                 raise ValueError('Read-only observer cannot label post-intervention probabilities; use intervention evidence')
             if settings.attention_format != 'target-token-region-stats-v2':
                 raise ValueError('Intervention requires corrected v2 cache semantics')
-            from .intervention import AttentionIntervention
-            intervention = AttentionIntervention(self.bagel, gen_trace, gen["kv_lens"][0],
+            intervention = self._build_intervention(gen_trace, gen["kv_lens"][0],
                 int(gen_input["packed_text_ids"].numel()), int(gen_input["packed_init_noises"].shape[0]),
                 settings.steps, history['intervention'])
         observer = None

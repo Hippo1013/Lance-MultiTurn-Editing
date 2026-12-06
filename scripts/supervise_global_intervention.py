@@ -25,7 +25,8 @@ def claim_paused(root, owner):
 
 
 def serve(args):
-    root=args.root; plan=read(root/'plan.json'); queue=Queue(root/'scheduler/queue.sqlite')
+    from lance_mice.local_intervention import queue_for
+    root=args.root; plan=read(root/'plan.json'); queue=queue_for(root)
     token=args.token_file.read_text().strip(); condition=threading.Condition()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -70,7 +71,7 @@ def serve(args):
                 if self.path.startswith('/upload_batch/'):
                     _,_,attempt,wave=self.path.split('/')
                     assert re.fullmatch(r'r[0-9]+b[0-9]+[a-z]?',attempt)
-                    assert re.fullmatch(r'gpu[01]_b[0-9]{5}',wave)
+                    assert re.fullmatch(r'gpu[01]_(?:b[0-9]{5}|w[0-9]{5})',wave)
                     owner=self.headers.get('X-Owner');assert valid_owner(owner) and owner.startswith('a800_1/')
                     assert wave.startswith(owner.split('/')[1]+'_')
                     assert hashlib.sha256(raw).hexdigest()==self.headers['X-SHA256']
@@ -170,10 +171,11 @@ def supervise(args):
                          OMP_NUM_THREADS='4',TOKENIZERS_PARALLELISM='false')
                 name=f'gpu{gpu}_slot{slot}'
                 log=(attempt_base/'logs'/f'{name}.log').open('x')
-                worker_script='run_global_intervention.py' if args.batch_size==1 else 'run_packed_global_intervention.py'
+                local=read(root/'plan.json')['batch']=='edival_local_t3_a2_v1'
+                worker_script='run_packed_global_intervention.py' if local or args.batch_size>1 else 'run_global_intervention.py'
                 command=[sys.executable,str(runtime/'scripts'/worker_script),'worker','--root',str(root),
                          '--host',args.host,'--gpu',str(gpu),'--slot',str(slot),'--url',args.url,'--token-file',str(args.token_file)]
-                if args.batch_size!=1:command+=['--batch-size',str(args.batch_size)]
+                if local or args.batch_size!=1:command+=['--batch-size',str(args.batch_size)]
                 p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
                 children[(gpu,slot)]=(p,log)
         while children:

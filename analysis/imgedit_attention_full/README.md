@@ -8,7 +8,7 @@
 
 ## 产物与执行顺序
 
-项目根为0号机`/home/chs/exp0_attention/Lance-infer-on-EdiVal`。
+项目根为0号机`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal`。
 
 - 全量根：`outputs/attention_analysis/imgedit_full_20261013_v1`；`base/`保存基础数组和19张表，`extended/`保存过程／头／空间／配对数组、图谱、候选窗口与稳健性。
 - 两机原始修正观测：各机`outputs/attention_recollection/imgedit_semantic_20261012_v1`；0号机14会话42轮，1号机16会话46轮。1号机验收快照仅在服务器间传输，保存于全量根`peer_a800_1/`。
@@ -17,7 +17,7 @@
 
 执行顺序：接受0号机观测 → 分片derive → `merge_base.py` → `aggregate.py` → `review_windows.py` → `finish_review.py` → `validate_science.py` → 五个绘图入口 → `write_report.py` → `finalize.py`。`merge_base.py`和数组保存拒绝覆盖已有统计目录；不可盲目重跑全流程。
 
-统计Python使用`/home/chs/conda/envs/lance/bin/python`；绘图使用已有`edival-attention-figures`环境，字体`/home/chs/tools/fonts/NotoSansCJKsc-Regular.otf`。首次绘图因lance环境没有Matplotlib中止；切换既有绘图环境后从plot_base恢复，未重跑推理或改动统计值。`execute_full.py`支持`IMGEDIT_START_STAGE`精确接续，日志留在全量根`dispatch/`。
+统计Python使用`/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/lance/bin/python`；绘图使用已有`edival-attention-figures`环境，字体`/media/datasets/lihaoran/chs/umm_image_edit/tools/fonts/NotoSansCJKsc-Regular.otf`。首次绘图因lance环境没有Matplotlib中止；切换既有绘图环境后从plot_base恢复，未重跑推理或改动统计值。`execute_full.py`支持`IMGEDIT_START_STAGE`精确接续，日志留在全量根`dispatch/`。
 
 ## 实现来源与验证
 
@@ -29,4 +29,4 @@
 
 多数总体、历史图、集中度、头贡献与轮内／跨轮描述相近。主要差异是历史指令T1／T2全局等权49.15%（95%区间45.03%—53.41%），关注量加权51.82%，不能复现EdiVal全局较新历史指令总量偏向；任务分层方向不同。历史图ViT左上最高的对象—轮次比例24.42%，低于EdiVal83.16%，虽然其平均左上份额仍高于均匀参考。10个原图组、任务与分辨率差异限制外推；没有新增编辑评分、成败关联或干预。
 
-正式中文报告由本地UMM的`exp0/分析/ImgEdit/分析结果.md`维护，原始与派生数据、日志、清单均留服务器。用户研究课题与工作日志未修改。
+正式中文报告由本地UMM的`exp0/注意力的分析和干预结果/ImgEdit/分析结果.md`维护，原始与派生数据、日志、清单均留服务器。用户研究课题与工作日志未修改。

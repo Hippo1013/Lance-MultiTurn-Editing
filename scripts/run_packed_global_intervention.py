@@ -23,7 +23,7 @@ def worker(args):
     runtime=Path(__file__).resolve().parents[1];runtime_hash=runtime_identity(root,runtime)
     attempt=os.environ['GLOBAL_INTERVENTION_ATTEMPT'];base=root/'hosts'/args.host/'attempts'/attempt/'batches';base.mkdir(parents=True,exist_ok=True)
     policy=root/'scheduler/batch_pixel_error_user_acceptance_20261019.json';assert read(policy)['status']=='user_accepted'
-    recovery_path=root/'scheduler/recovery_20261019_r2.json';recovery=read(recovery_path)
+    recovery_path=root/'scheduler/recovery_20261019_r2.json';recovery=read(recovery_path) if recovery_path.exists() else dict(retry_keys=[])
     assert c.request('/artifact/plan.json',raw=True)==(root/'plan.json').read_bytes()
     progress=root/'hosts'/args.host/'progress'/f'gpu{args.gpu}_batch.json'
     settings=Settings(**{**config['settings'],'cfg_interval':tuple(config['settings']['cfg_interval'])})
@@ -45,8 +45,10 @@ def worker(args):
             tasks=c.retry('/claim_batch',dict(owner=owner,size=args.batch_size,previous=prior))['tasks']
             if not tasks:break
             outstanding={t['key']:t for t in tasks};update('running',load_seconds=load_seconds)
-            for group in split_wave(tasks):
-                wave=base/f'gpu{args.gpu}_b{wave_index:05d}';wave_index+=1;wave.mkdir(exist_ok=False)
+            local=plan['batch']=='edival_local_t3_a2_v1'
+            for group in ([tasks] if local else split_wave(tasks)):
+                wave_name=f'gpu{args.gpu}_'+(group[0]['wave_id'] if local else f'b{wave_index:05d}')
+                wave=base/wave_name;wave_index+=1;wave.mkdir(exist_ok=False)
                 write(wave.with_suffix('.request.json'),dict(tasks=group,owner=owner,time=time.time(),plan_sha256=sha(root/'plan.json')))
                 payloads=[];request_rows=[];image_cache={}
                 for task in group:
@@ -58,15 +60,17 @@ def worker(args):
                     images=image_cache[task['id']]
                     dest=result_dir(root,args.host,task);dest.mkdir(parents=True,exist_ok=False)
                     write(dest/'request.json',dict(task=task,owner=owner,plan_sha256=sha(root/'plan.json'),batch_wave=str(wave.relative_to(root)),time=time.time()))
+                    spec=config['conditions'][task['condition']]
+                    intervention=spec if isinstance(spec,dict) else dict(objects=spec,alpha=2)
                     payloads.append(history_payload(entry['session_id'],images,entry['instructions'],settings,audit=True,end_session=True,
-                        intervention=dict(objects=config['conditions'][task['condition']],alpha=2)))
+                        intervention=intervention))
                     request_rows.append(dict(key=task['key'],session_id=entry['session_id'],seed=entry['seed'],input_hashes=entry['input_hashes']))
                 n=len(group);tick=time.time()
                 try:
                     if n==1:
                         entry=plan['sessions'][group[0]['id']]
                         image,meta=backend.edit(entry['session_id'],payloads[0]['multi_modal_data']['image'],entry['instructions'],end_session=True,
-                            intervention=dict(objects=config['conditions'][group[0]['condition']],alpha=2))
+                            intervention=payloads[0]['extra_args']['lance_history']['intervention'])
                         image.save(wave/'0.png');evidence=dict(batch_size=1,records=[dict(output_hash=image_hash(image),backend=meta)])
                         write(wave/'batch.receipt.json',evidence)
                     else:
@@ -119,5 +123,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['worker']);p.add_argument('--root',type=Path,required=True)
     p.add_argument('--url',default='http://172.17.217.107:18879');p.add_argument('--token-file',type=Path,required=True)
     p.add_argument('--host',choices=['a800_0','a800_1'],required=True);p.add_argument('--gpu',type=int,choices=[0,1],required=True)
-    p.add_argument('--slot',type=int,choices=[0],default=0);p.add_argument('--batch-size',type=int,choices=[2,4,8,12],required=True)
+    p.add_argument('--slot',type=int,choices=[0],default=0);p.add_argument('--batch-size',type=int,choices=[1,2,4,8,12],required=True)
     worker(p.parse_args())

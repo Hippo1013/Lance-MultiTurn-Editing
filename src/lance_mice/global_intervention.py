@@ -98,6 +98,11 @@ def verify_inputs(folder, entry):
 
 def validate_metadata(meta, entry, objects):
     import numpy as np
+    from .intervention import InterventionConfig
+    expected_config = objects if isinstance(objects, dict) else dict(objects=objects, alpha=2)
+    expected_steps, expected_heads = InterventionConfig.parse(expected_config).selection(30,36,16)
+    selected = {(s,l) for s in expected_steps for l in expected_heads}
+    objects = expected_config['objects']
     assert meta['session_id'] == entry['session_id'] and meta['turn'] == 3
     assert meta['protocol'] == 'lance-history-chat-v1'
     assert meta['image_hashes'] == entry['input_hashes'] and meta['seed'] == entry['seed']
@@ -111,15 +116,17 @@ def validate_metadata(meta, entry, objects):
     assert ev['status'] == 'passed' and ev['branch'] == 'positive'
     assert list(cfg['objects']) == list(objects) and cfg['alpha'] == 2 and cfg['query_chunk'] == 64
     assert not cfg['recompute_noop']
-    assert all(cfg.get(k) is None for k in ['steps','layers','heads','layer_heads'])
-    assert ev['unselected_output_exact'] and ev['visited_positions'] == ev['selected_positions'] == 1080
+    for k in ['steps','layers','heads','layer_heads']:
+        assert json.loads(json.dumps(cfg.get(k))) == json.loads(json.dumps(expected_config.get(k))), k
+    assert ev['unselected_output_exact'] and ev['visited_positions'] == 1080
+    assert ev['selected_positions'] == len(selected)
     assert ev['target_query_count'] == 1024
     rows = ev['rows']
-    assert len(rows) == 1080
-    assert {(r['step'], r['layer']) for r in rows} == {(s,l) for s in range(1,31) for l in range(1,37)}
-    assert all(r['heads'] == list(range(1,17)) for r in rows)
+    assert len(rows) == len(selected)
+    assert {(r['step'], r['layer']) for r in rows} == selected
+    assert all(r['heads'] == expected_heads[r['layer']] for r in rows)
     stats = np.asarray([r['stats'] for r in rows], dtype=float)
-    assert stats.shape == (1080,16,4) and np.isfinite(stats).all()
+    assert stats.shape == (len(selected),16,4) and np.isfinite(stats).all()
     assert stats[:,:,2:].min() >= 0 and stats[:,:,2:].max() <= 5e-6
     assert stats[:,:,:2].min() >= 0 and stats[:,:,:2].max() <= 1+5e-6
     assert np.all(stats[:,:,1]+2e-6 >= stats[:,:,0])
@@ -142,7 +149,7 @@ def validate_metadata(meta, entry, objects):
         from .batch_contract import validate_execution
         validate_execution(meta,entry)
     return dict(formula_error=float(stats[:,:,2].max()), normalization_error=float(stats[:,:,3].max()),
-                pre_mass=float(stats[:,:,0].mean()), post_mass=float(stats[:,:,1].mean()), head_positions=17280)
+                pre_mass=float(stats[:,:,0].mean()), post_mass=float(stats[:,:,1].mean()), head_positions=len(selected)*16)
 
 
 def validate_result(folder, task, entry, objects, plan_hash=None):

@@ -1,12 +1,14 @@
 # EdiVal 官方评分环境
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 本文维护 EdiVal 官方评分组件的权重、独立环境和工程检查。用户已要求使用官方模型与评分逻辑，对既有 Lance EdiVal 512 bare 结果评分。2026-10-06 八项模型资源、三个独立环境与 GPU1 组件检查均通过；全量接入与双卡运行状态见 [官方评分接口](edival-scoring.md)。完整准备证据在服务器 `outputs/setup/edival_official_20261006/`，终态为其中 `summary.json`。
 
 ## 官方来源与模型身份
 
-EdiVal 固定版本为 [96d34b0](https://github.com/TianyuCodings/EdiVal/tree/96d34b00d7ea2dc3de90f2bb01f292f6dec6294a)。服务器原样保存 85 个源码、配置与说明文件于 `/home/chs/tools/EdiVal/96d34b00d7ea2dc3de90f2bb01f292f6dec6294a/`；`source.json` 记录原始归档与逐文件 SHA256。评分函数未修改。
+EdiVal 固定版本为 [96d34b0](https://github.com/TianyuCodings/EdiVal/tree/96d34b00d7ea2dc3de90f2bb01f292f6dec6294a)。服务器原样保存 85 个源码、配置与说明文件于 `/media/datasets/lihaoran/chs/umm_image_edit/tools/EdiVal/96d34b00d7ea2dc3de90f2bb01f292f6dec6294a/`；`source.json` 记录原始归档与逐文件 SHA256。评分函数未修改。
 
-所有模型位于 `/home/chs/model/`，HF 固定 revision 见 [模型清单](../configs/edival_scoring_models.json)。
+所有模型位于 A800 共享目录 `/media/datasets/lihaoran/chs/umm_image_edit/model/`，HF 固定 revision 见 [模型清单](../configs/edival_scoring_models.json)。
 
 | 目录 | 官方模型与用途 |
 | --- | --- |
@@ -27,9 +29,9 @@ DINOv3-B 从共享目录 `/media/vlm_model/asset_llm_ckpt/dinov3-vitb16-pretrain
 
 | Conda 前缀 | 组件与主要依赖 |
 | --- | --- |
-| `/home/chs/conda/envs/EdiVal` | GroundingDINO、DINOv3-B、RAHF；Python3.12、Torch2.13.0、Torchvision0.28.0、Transformers4.57.6 |
-| `/home/chs/conda/envs/EdiVal-judge` | Qwen2-VL 官方权重；vLLM0.30.0、Transformers5.14.1 |
-| `/home/chs/conda/envs/EdiVal-hps` | 官方 PyPI `hpsv3==1.0.0`；Transformers4.45.2、TRL0.11.4、PEFT0.13.2、Accelerate0.34.2 |
+| `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/EdiVal` | GroundingDINO、DINOv3-B、RAHF；Python3.12、Torch2.13.0、Torchvision0.28.0、Transformers4.57.6 |
+| `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/EdiVal-judge` | Qwen2-VL 官方权重；vLLM0.30.0、Transformers5.14.1 |
+| `/media/datasets/lihaoran/chs/umm_image_edit/conda/envs/EdiVal-hps` | 官方 PyPI `hpsv3==1.0.0`；Transformers4.45.2、TRL0.11.4、PEFT0.13.2、Accelerate0.34.2 |
 
 三个环境由现有环境克隆后独立安装，原 Lance/MICE 环境不作修改。这里的冲突是运行库的版本约束：现有 vLLM0.30.0 要求 Transformers≥5.10.4，官方主环境最后使用4.57.6，而 HPSv3 包固定4.45.2。单独的 judge 环境是复用已验证 vLLM 栈的工程选择，不是 Qwen 权重本身存在冲突，也不是官方要求三个环境。官方同样将 HPS 放在另一环境，并用 `update_hps_scores.py` 补齐。
 
@@ -39,7 +41,9 @@ Qwen 检查固定 `VLLM_USE_V2_MODEL_RUNNER=0`，使用 vLLM 自带旧执行后�
 
 ## 安装入口与证据
 
-以下命令在服务器项目 `/home/chs/exp0_attention/Lance-infer-on-EdiVal` 执行；代理、GPU1 burn 切换遵循本地工作区 `AGENT.md`。安装器拒绝直接改写已有同名环境，重新安装前须检查现场。
+以下命令在服务器项目 `/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal` 执行；代理、GPU1 burn 切换遵循本地工作区 `AGENTS.md`。安装器拒绝直接改写已有同名环境，重新安装前须检查现场。
+
+以下及本文后续保留的历史命令包含旧路径，仅供追溯；使用前按[存储布局](storage-layout-20261007.md#历史路径)核对并适配，不能直接重启旧批次或冻结 runtime。
 
 ```bash
 source /home/chs/net_proxy/proxy-off.sh

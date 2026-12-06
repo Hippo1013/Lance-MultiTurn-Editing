@@ -1,5 +1,7 @@
 # EdiVal 全量结果查看
 
+本文命令保留原实验或历史部署上下文，不是新任务启动入口。当前共享路径、旧路径兼容及双机资源边界见[双机运行](multi-host-execution.md)；已有结果不重跑，查看服务优先使用统一查看器入口。
+
 地址：<http://127.0.0.1:8770>。2026-10-06 04:36（北京时间）已完成全量推理与页面复核：572会话、1716轮/attention及2288张HTTP图片全部通过，独立manifest已冻结。服务器只监听回环地址，由本机 SSH 转发访问，图片与 attention 留在服务器。
 
 ## 数据与交互
@@ -12,7 +14,7 @@
 
 ## 服务与路径
 
-服务器项目：`/home/chs/exp0_attention/Lance-infer-on-EdiVal`。
+服务器项目：`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal`。
 
 | 用途 | 项目内路径或 tmux |
 | --- | --- |
@@ -30,6 +32,8 @@ ssh -N -L 127.0.0.1:8770:127.0.0.1:8770 -o ExitOnForwardFailure=yes a800_0
 ```
 
 服务器重启后，在确认8770空闲、现有同名服务未运行后恢复查看器：
+
+以下是含旧路径的历史命令，不能直接执行。当前查看器在 A800 共享根使用 `tools/visualization-viewers/viewerctl.py status edival-legacy` 核对，必要时可用 `start edival-legacy`；路径映射见[存储布局](storage-layout-20261007.md#历史路径)。
 
 ```bash
 cd /home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/edival_512_20261005

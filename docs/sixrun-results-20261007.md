@@ -1,5 +1,7 @@
 # Lance 双协议六组实验结果
 
+历史attention原始数组及派生NPZ缓存已不再保留；下文的文件数、大小和验证描述对应原验收时点。报告、图表、统计和验收记录继续保留；当前资源边界见[存储布局](storage-layout-20261007.md)。
+
 2026-10-09确认六组共用的v1区域观测器存在VAE缓存标签错位。下方推理与评分结果保留；历史attention的数值／hash验收不代表VAE空间语义正确。使用其VAE区域、集中度及空间组份额前须遵守[语义限制](attention-semantic-validation.md)。EdiVal正确观测已于2026-10-09完成全量补采，七项描述分析于2026-10-10完成；入口见[Attention分析](attention-analysis.md)。
 
 ## 实验设置
@@ -61,9 +63,9 @@ bare 共 8 个组件：4 个回答不完整、4 个决策待审；chat 共 8 个
 
 ## 产物与验收
 
-0号机实验归档：`/home/chs/exp0_attention/Lance-infer-on-EdiVal/outputs/sixrun_20261007/experiment`。六组推理和四组评分各自的 validation 均 passed，completion 均 exit_code=0；归档队列 2698 项 completed，无失败。2026-10-07 12:11:59（Asia/Shanghai）最终独立复核 passed：全部 7928 份 NPZ 的 SHA256／数值／几何、2644 会话真实历史和运行身份、90 项冻结源码、四次评分原始证据与汇总、首次裁判回答缓存绑定均通过。最终证据为归档 `setup/independent_final_audit.json`，其中保存分机审计、评分审计和相关证据的 SHA256。四个 worker／supervisor 已退出，临时目录已清理；12:12 再次确认两机四张卡各自运行独立 burn。
+实验归档：`/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/outputs/sixrun_20261007/experiment`。六组推理和四组评分各自的 validation 均 passed，completion 均 exit_code=0；归档队列 2698 项 completed，无失败。2026-10-07 12:11:59（Asia/Shanghai）最终独立复核 passed：全部 7928 份 NPZ 的 SHA256／数值／几何、2644 会话真实历史和运行身份、90 项冻结源码、四次评分原始证据与汇总、首次裁判回答缓存绑定均通过。最终证据为归档 `setup/independent_final_audit.json`，其中保存分机审计、评分审计和相关证据的 SHA256。四个 worker／supervisor 已退出，临时目录已清理；12:12 再次确认两机四张卡各自运行独立 burn。
 
-冻结 runtime：两机 `/home/chs/exp0_attention/Lance-infer-on-EdiVal/runtime/sixrun_20261007_tokenregion_v3`。源码保持冻结；v2 原目录及并发锁迁移证据保留。运行、资源与恢复细节见 [六组实验说明](sixrun-20261007.md)。
+冻结 runtime：两机 `/media/datasets/lihaoran/chs/umm_image_edit/exp0_attention/Lance-infer-on-EdiVal/runtime/sixrun_20261007_tokenregion_v3`。源码保持冻结；v2 原目录及并发锁迁移证据保留。运行、资源与恢复细节见 [六组实验说明](sixrun-20261007.md)。
 
 独立验收脚本的 Python 整数键与 JSON 字符串键比较曾触发断言；单独的评分审计按 JSON 格式统一键后通过全部四组评分。该问题仅在复核脚本，未改动正式产物；原 stdout／traceback 和修正审计脚本保存在0号机归档 setup。
 
