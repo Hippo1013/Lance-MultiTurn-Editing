@@ -59,7 +59,7 @@ def mse_vector(result):
         vector[f"turn{t}/success"] = s
         vector[f"turn{t}/prompt_following"] = pf
         vector[f"turn{t}/consistency"] = c
-        vector[f"turn{t}/overall"] = math.sqrt(pf * c) if row is not None else 0
+        vector[f"turn{t}/overall"] = math.sqrt(pf * c) if pf is not None and c is not None else None
         vector[f"turn{t}/evaluated"] = int(row is not None)
         if not failed and s == 1:
             consecutive += 1
@@ -134,12 +134,15 @@ def occur_vector(vc, judged):
 def mse_group(sessions):
     """compute_score.py summary: per-turn rates over all sessions (missing turns contribute 0)."""
     valid = [v for v in sessions.values() if v is not None]
+    def complete_mean(values):
+        return mean(values) if all(value is not None for value in values) else None
+
     rows = []
     for t in range(1, 6):
         rows.append({"turn": t, "success_rate": mean(v[f"turn{t}/success"] for v in valid),
-                     "prompt_following": mean(v[f"turn{t}/prompt_following"] for v in valid),
-                     "consistency": mean(v[f"turn{t}/consistency"] for v in valid),
-                     "overall": mean(v[f"turn{t}/overall"] for v in valid),
+                     "prompt_following": complete_mean([v[f"turn{t}/prompt_following"] for v in valid]),
+                     "consistency": complete_mean([v[f"turn{t}/consistency"] for v in valid]),
+                     "overall": complete_mean([v[f"turn{t}/overall"] for v in valid]),
                      "valid_turns": sum(v[f"turn{t}/evaluated"] for v in valid)})
     return {"rows": rows, "mean_consecutive_successes": mean(v["consecutive_successes"] for v in valid),
             "sessions": len(valid), "unresolved_sessions": sorted(k for k, v in sessions.items() if v is None)}
@@ -189,6 +192,12 @@ def summarize(run):
             vectors["mse"][group][session] = mse_vector(result["judge"])
             if result["judge"].get("unresolved"):
                 unresolved.append({"task": tid, "stage": "judge", "reason": "native MSE evaluation error"})
+            else:
+                for turn, row in result["judge"]["turns"].items():
+                    missing = [key for key in ("prompt_following", "consistency") if row[key] is None]
+                    if missing:
+                        unresolved.append({"task": tid, "stage": "judge", "turn": int(turn),
+                                           "reason": "native MSE score field missing", "fields": missing})
         elif dataset == "mice" and "mice" in result:
             vectors["mice"][group][session] = mice_vector(result["mice"])
             mice_categories[session] = result["mice"]["category"]
