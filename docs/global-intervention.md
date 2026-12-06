@@ -1,6 +1,6 @@
 # EdiVal第三轮整体干预运行协议
 
-批次 `edival_global_t3_a2_v1`，研究方案由本地UMM的 `exp0/注意力的分析和干预结果/EdiVal/第三轮整体/`维护。七对象、alpha=2、第三轮、572会话4004项；14份已验收pilot通过输入、配置、数值模块及首次产物身份核对后复用。本生成入口仅生成第三轮；独立的[效果分析](intervention-effects.md)已另行完成MAE／IF／CC。原生基线引用完整验收归档 `outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival`，旧开发分机目录不具备完整覆盖。
+批次 `edival_global_t3_a2_v1`，研究方案由本地UMM的 `exp0/docs/实验结果/注意力的分析和干预结果/EdiVal/第三轮整体/`维护。七对象、alpha=2、第三轮、572会话4004项；14份已验收pilot通过输入、配置、数值模块及首次产物身份核对后复用。本生成入口仅生成第三轮；独立的[效果分析](intervention-effects.md)已另行完成MAE／IF／CC。原生基线引用完整验收归档 `outputs/sixrun_20261007/experiment/inference/edival_chat/run/edival`，旧开发分机目录不具备完整覆盖。
 
 ## 运行入口
 
