@@ -4,7 +4,7 @@ Shared by the Lance and BAGEL exp1 repositories. Keep this file and
 ``focus_prompt.txt`` byte-identical in both: the request identity contains the
 selector configuration, so a divergent copy would stop answers being reused
 across models. Rules live in the UMM workspace,
-``多轮次图像编辑/exp1/VLM关注区域选择/选择规则.md``.
+``多轮次图像编辑/exp1/docs/VLM关注区域选择/选择规则.md``.
 
 The module only needs Pillow and ``requests``; it imports no model code.
 """

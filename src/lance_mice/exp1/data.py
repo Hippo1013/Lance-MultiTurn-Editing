@@ -11,7 +11,7 @@ MANIFEST_SHA256 = "4a67a97e52877a7173af610b0b8416a2537d966c81e0a56241776f38f9922
 SOURCES = ("mse", "mice", "occur", "omni")
 
 # Image-token arms of the plan; text keys (selected history instructions) are
-# identical across arms. Groups are named as in exp1/实验方案.md.
+# identical across arms. Groups are named as in exp1/docs/实验方案.md.
 GROUPS = {"L-base": {"alpha": None, "tokens": None}}
 for _tokens in ("vit", "vae", "both"):
     for _alpha in ("1.2", "1.5", "2"):
